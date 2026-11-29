@@ -1,0 +1,1062 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font-size:14px}
+img{max-width:100%}
+[hidden]{display:none!important}
+</style>
+<title>保單健檢</title>
+<style>
+/* Layout: advisor desk. Client list is home; each client opens a report sheet with tabs. A separate locked reader (#view) opens a shared, encrypted report. */
+:root{
+  --bg:#EDF2F1; --surface:#FFFFFF; --ink:#13201E; --muted:#566866; --line:#D2DBD9;
+  --accent:#0D5B52; --accent-ink:#FFFFFF; --accent-soft:#DAEAE6;
+  --good:#2B7A4B; --good-bg:#DCEFE3; --warn:#94650C; --warn-bg:#F5EACB; --bad:#B03626; --bad-bg:#F8DEDA;
+  --c1:#0D5B52; --c2:#CC7619; --c3:#7C8F8C; --need:#566866;
+  --f-body:'Noto Sans TC','PingFang TC','Microsoft JhengHei',system-ui,sans-serif;
+  --f-num:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E1615; --surface:#162120; --ink:#E5EEEC; --muted:#93A6A3; --line:#2A3A38;
+    --accent:#5CC4B5; --accent-ink:#0B1513; --accent-soft:#1B3330;
+    --good:#6FCF97; --good-bg:#1B3326; --warn:#E3B341; --warn-bg:#3A2F14; --bad:#F2806F; --bad-bg:#3E1F1B;
+    --c1:#5CC4B5; --c2:#E89A4B; --c3:#8EA3A0; --need:#93A6A3;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E1615; --surface:#162120; --ink:#E5EEEC; --muted:#93A6A3; --line:#2A3A38;
+  --accent:#5CC4B5; --accent-ink:#0B1513; --accent-soft:#1B3330;
+  --good:#6FCF97; --good-bg:#1B3326; --warn:#E3B341; --warn-bg:#3A2F14; --bad:#F2806F; --bad-bg:#3E1F1B;
+  --c1:#5CC4B5; --c2:#E89A4B; --c3:#8EA3A0; --need:#93A6A3;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--ink); font-family:var(--f-body); font-size:15px; line-height:1.65;
+  padding-block:20px 56px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+.wrap{max-width:760px;margin:0 auto}
+h1{font-size:30px;line-height:1.15;margin:2px 0 0;font-weight:700;letter-spacing:.04em}
+h2{font-size:13px;letter-spacing:.14em;color:var(--muted);font-weight:500;margin:30px 0 10px}
+h3{font-size:17px;margin:0;font-weight:700}
+p{margin:0}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.eyebrow{font-size:12px;color:var(--muted);letter-spacing:.06em}
+input,select,button,textarea{font:inherit;color:inherit}
+input[type=text],input[type=number],input[type=search],input[type=password],select,textarea{
+  width:100%;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:15px
+}
+textarea{resize:vertical;font-family:var(--f-num);font-size:12px;line-height:1.4}
+input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tabs{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:flex;gap:4px;background:var(--bg);padding:10px 0 8px;margin-top:16px;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;padding:9px 2px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-weight:500;cursor:pointer;min-width:0}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px}
+.hero{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-top:18px}
+.gauge{width:132px;height:132px;flex:none}
+.g-track{fill:none;stroke:var(--line);stroke-width:11}
+.g-fill{fill:none;stroke-width:11;stroke-linecap:round}
+.g-fill.bad{stroke:var(--bad)} .g-fill.warn{stroke:var(--warn)} .g-fill.mid{stroke:var(--accent)} .g-fill.good{stroke:var(--good)}
+.g-num{font:500 38px var(--f-num);fill:var(--ink)}
+.g-sub{font:12px var(--f-num);fill:var(--muted)}
+.hero-text{flex:1 1 220px;min-width:0}
+.verdict{font-size:22px;font-weight:700;line-height:1.3}
+.lead{color:var(--muted);margin-top:6px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface);min-width:0}
+.stat span{display:block;font-size:12px;color:var(--muted)}
+.stat b{display:block;font:500 18px var(--f-num);margin-top:2px;overflow-wrap:anywhere}
+.pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.pill.good{background:var(--good-bg);color:var(--good)} .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.bad{background:var(--bad-bg);color:var(--bad)}
+.prio{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;counter-reset:p}
+.prio li{counter-increment:p;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.prio .row{display:flex;gap:8px;justify-content:space-between;align-items:center}
+.prio .row b::before{content:counter(p) "　";color:var(--muted);font-family:var(--f-num);font-weight:400}
+.prio .gapline{margin-top:2px;font-size:14px}
+.prio .act{margin-top:4px;color:var(--muted);font-size:14px}
+.finds{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.finds li{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;font-size:14.5px}
+.finds .pill{margin-top:2px}
+.assume{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:12px}
+.assume label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted);min-width:0}
+.note{font-size:13px;color:var(--muted);margin-top:10px}
+.group{margin-top:22px}
+.group h2{margin:0 0 4px}
+.gaps{list-style:none;margin:0;padding:0}
+.gap{padding:14px 0;border-bottom:1px solid var(--line)}
+.gap-top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.gap-top b{font-size:16px}
+.bar{height:8px;border-radius:4px;background:var(--line);margin:8px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:4px;background:var(--bad)}
+.bar.good i{background:var(--good)} .bar.warn i{background:var(--warn)}
+.gap-nums{display:flex;flex-wrap:wrap;gap:2px 18px;font-size:14px;color:var(--muted)}
+.gap-nums b{color:var(--ink);font-family:var(--f-num);font-weight:500}
+.gap-why{font-size:13px;color:var(--muted);margin-top:4px}
+.prem-total{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.prem-total b{font:500 24px var(--f-num)}
+.stack{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:10px 0;background:var(--line)}
+.stack i{display:block;height:100%}
+.legend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.legend li{display:flex;align-items:center;gap:8px}
+.legend .dot{width:10px;height:10px;border-radius:3px;flex:none}
+.legend .amt{margin-left:auto;font-family:var(--f-num);color:var(--muted);text-align:right}
+.pol{margin-top:14px}
+.pol-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.pol-head .no{font-size:13px;color:var(--muted)}
+.pol-prem{text-align:right;flex:none}
+.pol-prem b{display:block;font:500 20px var(--f-num)}
+.pol-prem span{font-size:12px;color:var(--muted)}
+.meta{font-size:13px;color:var(--muted);margin-top:6px}
+.riders{list-style:none;margin:12px 0 0;padding:0}
+.riders li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.riders .sub{display:block;font-size:12.5px;color:var(--muted)}
+.riders .p{font-family:var(--f-num);white-space:nowrap}
+.tag{font-size:11px;padding:0 6px;border-radius:4px;background:var(--accent-soft);color:var(--accent);margin-left:6px;font-weight:500;white-space:nowrap}
+.notes{margin:10px 0 0;padding-left:18px;font-size:13px;color:var(--muted)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.btn{padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface);cursor:pointer;font-weight:500}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:default}
+.edit{margin-top:12px;border-top:1px dashed var(--line);padding-top:12px}
+.edit .row{display:grid;grid-template-columns:minmax(0,1fr) 108px 108px;gap:8px;align-items:center;padding:4px 0;font-size:14px}
+.edit .row.one{grid-template-columns:minmax(0,1fr) 224px}
+.edit .row input{padding:6px 8px;font-size:14px;text-align:right}
+@media (max-width:480px){
+  .edit .row{grid-template-columns:1fr 1fr}
+  .edit .row > span{grid-column:1 / -1}
+  .edit .row.one{grid-template-columns:1fr}
+  .stat b{font-size:15px}
+}
+.addform{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+.addform label,.field{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted);min-width:0}
+.chart-wrap{overflow-x:auto}
+.chart{width:100%;height:auto;display:block;min-width:420px}
+.grid{stroke:var(--line);stroke-width:1}
+.ax{font:11px var(--f-num);fill:var(--muted)}
+.l1{fill:none;stroke:var(--c1);stroke-width:2.4}
+.l2{fill:none;stroke:var(--c2);stroke-width:2.4}
+.ln{stroke:var(--need);stroke-width:1.4;stroke-dasharray:5 4}
+.chart-leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted);margin-top:8px}
+.chart-leg i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.events{list-style:none;margin:0;padding:0}
+.events li{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.events .y{font-family:var(--f-num);font-weight:500}
+.events .y small{display:block;color:var(--muted);font-weight:400;font-size:11.5px}
+.foot{margin-top:34px;font-size:12.5px;color:var(--muted)}
+/* home */
+.bar-top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;justify-content:space-between}
+.where{font-size:12px;color:var(--muted)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.tools input[type=search]{flex:1 1 180px}
+.tools select{width:auto}
+.clist{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.crow{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer}
+.crow:hover{border-color:var(--accent)}
+.crow b{font-size:16px}
+.crow .sub{grid-column:1;font-size:13px;color:var(--muted)}
+.crow .score{grid-row:1 / span 2;grid-column:2;text-align:center;min-width:56px}
+.crow .score b{display:block;font:500 24px var(--f-num);line-height:1.1}
+.empty{border:1px dashed var(--line);border-radius:10px;padding:22px 16px;color:var(--muted);text-align:center}
+.back{border:0;background:none;color:var(--accent);cursor:pointer;padding:4px 0;font-weight:500}
+.ws-head{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;justify-content:space-between}
+.ws-head .field{flex:1 1 220px}
+.ws-head h1{flex:1 1 220px}
+/* import */
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.thumbs{display:flex;flex-wrap:wrap;gap:6px}
+.thumbs img{width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+.status{font-size:14px;color:var(--muted);margin-top:8px;overflow-wrap:anywhere}
+.status.err{color:var(--bad)}
+.pv{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:12px}
+.pv h3{font-size:15px}
+.pv label.chk{display:flex;gap:8px;align-items:center;font-weight:500}
+.pv .rr{display:grid;grid-template-columns:minmax(0,1fr) 96px 78px;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line);font-size:13.5px}
+.pv .rr select{padding:4px 6px;font-size:13px}
+.pv .rr .p{text-align:right;font-family:var(--f-num)}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;vertical-align:-1px;margin-right:6px;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.msg{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13.5px;margin-top:8px}
+.row-inline{display:flex;gap:8px;align-items:center;font-size:14px}
+.rcard{border-top:1px solid var(--line);padding:12px 0 6px;margin-top:6px}
+.cwrap{display:flex;gap:8px;align-items:stretch}
+.cwrap .crow{flex:1;min-width:0}
+.btn.sm{padding:6px 10px;font-size:13px;align-self:center}
+.refbox{max-height:70vh;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.refbox img{width:100%;height:auto;border:1px solid var(--line);border-radius:6px}
+.nrow{display:flex;gap:8px;align-items:center;margin-top:6px}
+.srow{display:grid;grid-template-columns:70px minmax(0,1fr) minmax(0,1fr) auto;gap:6px;align-items:center;margin-top:6px}
+.srow input{padding:6px 8px;font-size:14px}
+
+.row-inline input{width:auto}
+@media (prefers-reduced-motion:no-preference){ .g-fill{transition:stroke-dashoffset .5s ease} .bar i{transition:width .4s ease} }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <!-- 客戶開啟分享碼 -->
+  <section id="v-lock" hidden>
+    <p class="eyebrow">加密的保單健檢報告</p>
+    <h1>開啟我的保單健檢</h1>
+    <div class="card" style="margin-top:18px;display:flex;flex-direction:column;gap:12px">
+      <label class="field">分享碼<textarea id="lk-code" rows="5" placeholder="貼上顧問傳給你的分享碼（BJ1 開頭）" spellcheck="false"></textarea></label>
+      <label class="field">或選擇分享檔案<input id="lk-file" type="file" accept=".txt,.json,text/plain"></label>
+      <label class="field">密碼<input id="lk-pw" type="password" autocomplete="off"></label>
+      <div class="actions" style="margin:0"><button id="lk-go" class="btn primary" type="button">開啟報告</button></div>
+      <p id="lk-st" class="status" role="status"></p>
+      <button id="lk-home" class="back" type="button">← 回到客戶管理</button>
+    </div>
+    <p class="note">解密在你的瀏覽器內完成，分享碼與密碼不會上傳。沒有密碼就無法看到內容。</p>
+  </section>
+
+  <!-- 顧問首頁 -->
+  <section id="v-home" hidden>
+    <header class="bar-top">
+      <div><p class="eyebrow">客戶保單健檢</p><h1>保單健檢</h1></div>
+      <p id="where" class="where"></p>
+    </header>
+    <div id="home-stats" class="stats"></div>
+    <div class="tools">
+      <input id="q" type="search" placeholder="搜尋客戶姓名" aria-label="搜尋客戶">
+      <select id="sort" aria-label="排序"><option value="upd">最近更新</option><option value="low">分數由低到高</option><option value="name">姓名</option></select>
+    </div>
+    <ul id="clist" class="clist"></ul>
+    <form id="newc" class="card" style="margin-top:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end" autocomplete="off">
+      <label class="field" style="flex:1 1 200px">新增客戶<input id="newc-name" type="text" placeholder="客戶姓名" required></label>
+      <button class="btn primary" type="submit">新增</button>
+    </form>
+    <div class="actions">
+      <button id="ex-add" class="btn" type="button">加入範例客戶</button>
+      <button id="bk-out" class="btn" type="button">匯出備份</button>
+      <button id="go-view" class="btn" type="button">客戶檢視入口</button>
+      <label class="btn" style="cursor:pointer">匯入備份<input id="bk-in" type="file" accept=".json,application/json" hidden></label>
+    </div>
+    <p id="bk-st" class="status" role="status"></p>
+  </section>
+
+  <!-- 客戶工作區 -->
+  <section id="v-ws" hidden>
+    <button id="back" class="back" type="button">← 全部客戶</button>
+    <div class="ws-head">
+      <label class="field" id="nm-edit">客戶姓名<input id="nm" type="text" autocomplete="off"></label>
+      <label class="field" id="nt-edit">備註（電話、家庭狀況等）<input id="nt" type="text" autocomplete="off"></label>
+      <h1 id="nm-show" hidden></h1>
+    </div>
+    <div class="actions" style="margin-top:6px;align-items:center"><button id="save-now" class="btn sm" type="button">立即儲存</button><span id="saved" class="where" role="status">變更會自動儲存</span></div>
+    <nav class="tabs" role="tablist" aria-label="檢視">
+      <button role="tab" data-tab="overview">總覽</button>
+      <button role="tab" data-tab="gaps">缺口</button>
+      <button role="tab" data-tab="policies">保單</button>
+      <button role="tab" data-tab="timeline">逐年</button>
+      <button role="tab" data-tab="share" id="tab-share">分享</button>
+    </nav>
+
+    <section id="t-overview" class="view">
+      <div id="hero" class="card hero"></div>
+      <div id="stats" class="stats"></div>
+      <h2>優先補強</h2>
+      <ol id="prio" class="prio"></ol>
+      <h2>檢視重點</h2>
+      <ul id="finds" class="finds"></ul>
+      <h2>估算假設</h2>
+      <div class="card">
+        <div class="assume">
+          <label>年收入（萬元）<input id="a-income" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>負債（萬元）<input id="a-debt" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>家庭責任年數<input id="a-years" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>單人房每日差額（元）<input id="a-room" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>每月生活費（元）<input id="a-living" type="number" inputmode="decimal" min="0" step="any"></label>
+        </div>
+        <p id="a-note" class="note">先填客戶實際的收入與負擔，分數與缺口會立刻更新。</p>
+      </div>
+    </section>
+
+    <section id="t-gaps" class="view" hidden><div id="gaplist"></div></section>
+
+    <section id="t-policies" class="view" hidden>
+      <div id="prem" class="card" style="margin-top:18px"></div>
+      <div id="ref" class="card pol">
+        <h3>對照圖片</h3>
+        <p class="note" style="margin-top:4px">選擇報告截圖，顯示在這裡，讓你一邊看一邊輸入。圖片只在你的畫面顯示，不會上傳，也不會被分析。</p>
+        <input id="ref-file" type="file" accept="image/*" multiple style="margin-top:8px">
+        <div id="ref-box" class="refbox"></div>
+        <div class="actions"><button id="ref-clear" class="btn" type="button" hidden>清除圖片</button></div>
+      </div>
+      <div id="pol-list"></div>
+      <details class="card pol" id="addbox">
+        <summary style="cursor:pointer;font-weight:700">手動新增保單</summary>
+        <form id="addform" class="addform" autocomplete="off">
+          <label>保險公司<input id="np-insurer" type="text" required></label>
+          <label>保單號碼<input id="np-no" type="text"></label>
+          <label>商品名稱<input id="np-name" type="text" required></label>
+          <label>類型<select id="np-cat"><option value="med">醫療</option><option value="acc">意外</option><option value="life">壽險與儲蓄</option></select></label>
+          <label>每期保費（元）<input id="np-prem" type="number" inputmode="numeric" min="0" required></label>
+          <label>繳別<select id="np-freq"><option>年繳</option><option>半年繳</option><option>季繳</option><option>月繳</option></select></label>
+        </form>
+        <div class="actions"><button class="btn primary" type="submit" form="addform">加入並填寫保障</button></div>
+      </details>
+      <div class="actions" style="margin-top:18px"><button id="del-client" class="btn danger" type="button">刪除此客戶</button></div>
+    </section>
+
+    <section id="t-timeline" class="view" hidden>
+      <h2 style="margin-top:22px">身故保障隨年份的變化</h2>
+      <div class="card">
+        <div class="chart-wrap"><svg id="chart" class="chart" viewBox="0 0 640 290" role="img" aria-label="身故保障逐年變化圖"></svg></div>
+        <div class="chart-leg">
+          <span><i style="background:var(--c1)"></i>一般身故</span>
+          <span><i style="background:var(--c2)"></i>意外身故</span>
+          <span><i style="background:var(--need)"></i>估算需求</span>
+        </div>
+        <p class="note">橫軸為民國年，縱軸為萬元。有逐年保障明細的保單依明細計算，其他保單以固定保額計算。</p>
+      </div>
+      <h2>時間軸</h2>
+      <ul id="events" class="events"></ul>
+    </section>
+
+    <section id="t-share" class="view" hidden>
+      <h2 style="margin-top:22px">加密分享給客戶</h2>
+      <div class="card">
+        <p>把這位客戶的報告加密成一段分享碼。客戶用密碼才能解開，沒有密碼的人只會看到一串亂碼。</p>
+        <div class="addform">
+          <label>設定密碼（至少 8 個字元）<input id="sh-pw" type="text" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <label class="row-inline" style="margin-top:10px"><input id="sh-mask" type="checkbox" checked>隱藏保單號碼，只顯示末三碼</label>
+        <div class="actions"><button id="sh-go" class="btn primary" type="button">產生分享碼</button></div>
+        <p id="sh-st" class="status" role="status"></p>
+        <div id="sh-out" hidden>
+          <label class="field" style="margin-top:8px">分享碼<textarea id="sh-code" rows="5" readonly></textarea></label>
+          <div class="actions">
+            <button id="sh-copy" class="btn" type="button">複製分享碼</button>
+            <button id="sh-save" class="btn" type="button">儲存成檔案</button>
+          </div>
+          <p class="note">傳給客戶的說明（密碼請用另一個管道傳）：</p>
+          <div id="sh-msg" class="msg"></div>
+          <div class="actions"><button id="sh-copymsg" class="btn" type="button">複製說明</button></div>
+        </div>
+      </div>
+      <p class="note">分享碼是產生當下的資料快照，之後修改保單要重新產生。客戶開啟這個 app 或網頁的「客戶檢視」畫面，貼上分享碼與密碼即可。客戶端的資料不會寫回你的客戶清單。</p>
+    </section>
+  </section>
+
+  <p class="foot">數字來自保單健檢報告，缺口為粗略估算，不是投保建議。實際保障內容以保單契約條款為準。</p>
+</div>
+
+<script>
+'use strict';
+/* ================= constants ================= */
+const LS_KEY='policy-checkup-clients-v2';
+const MODE={'月繳':12,'季繳':4,'半年繳':2,'年繳':1};
+const CATN={acc:'意外',med:'醫療',life:'壽險與儲蓄'};
+const CATV={acc:'var(--c2)',med:'var(--c1)',life:'var(--c3)'};
+const TABS=['overview','gaps','policies','timeline','share'];
+const CUR_Y=new Date().getFullYear()-1911;
+const FIELDS=[
+  {k:'death',n:'一般身故'},
+  {k:'accDeath',n:'意外身故（含一般身故）'},
+  {k:'hospDaily',n:'住院日額'},
+  {k:'roomDiff',n:'住院病房費差額',range:1},
+  {k:'medExp',n:'住院醫療雜費限額',range:1},
+  {k:'surgery',n:'手術給付（最低與最高）',range:1},
+  {k:'major',n:'重度重大疾病一次金'},
+  {k:'cancerLump',n:'首次罹患癌症（重度）一次金'},
+  {k:'cancerTx',n:'癌症住院日額或化療放療給付'},
+  {k:'disIncome',n:'長期失能／喪失工作能力（月給付）'},
+  {k:'ltc',n:'失能扶助或長照一次金'},
+  {k:'accMed',n:'意外傷害醫療限額'},
+  {k:'accHosp',n:'意外住院日額'}
+];
+const FKEYS=FIELDS.map(f=>f.k);
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=n=>Math.round(n).toLocaleString('en-US');
+const pct=x=>Math.round(x*100)+'%';
+const rid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);
+const use=()=>Promise.resolve(null);  // standalone build: no platform services, data stays on this device
+function yuan(n){ n=Math.round(n); if(n>=10000) return (Math.round(n/1000)/10).toLocaleString('en-US')+' 萬'; return nf(n)+' 元'; }
+function val(n,u){
+  if(!n) return '無';
+  if(u==='day') return nf(n)+' 元/天';
+  if(u==='month') return nf(n)+' 元/月';
+  if(u==='each') return nf(n)+' 元/日或次';
+  return yuan(n);
+}
+function ymd(t){ const d=new Date(t); return (d.getMonth()+1)+'/'+d.getDate(); }
+
+/* ================= example client (fictional) ================= */
+function exampleClient(){
+  return {id:rid(),name:'範例客戶 王小明',example:true,updated:Date.now(),
+    assume:{income:80,debt:300,years:10,room:3000,living:35000},
+    policies:[
+      {id:rid(),insurer:'範例人壽',no:'EX-1001',start:'108/03/01',startY:108,freq:'年繳',pay:'',payYears:20,
+        riders:[
+          {code:'MED',name:'終身醫療健康保險',cat:'med',term:'20年',amt:'1,500元/日',prem:9800,main:1},
+          {code:'AC',name:'傷害保險附約',cat:'acc',term:'1年',amt:'150萬元',prem:1200}],
+        cov:{death:[500000],accDeath:[1500000],hospDaily:[1500],roomDiff:[2000],medExp:[100000,200000],surgery:[1500,60000],accMed:[50000]},
+        steps:null,notes:['此為示範資料，並非真實保單']},
+      {id:rid(),insurer:'範例人壽',no:'EX-1002',start:'110/06/15',startY:110,freq:'年繳',pay:'',payYears:10,
+        riders:[{code:'TL',name:'定期壽險',cat:'life',term:'10年',amt:'300萬元',prem:4800,main:1}],
+        cov:{death:[3000000],accDeath:[3000000]},steps:null,notes:[]}
+    ]};
+}
+
+/* ================= storage ================= */
+const Store={
+  mode:'local', col:null, clients:[], timers:{},
+  async init(onChange){
+    this.onChange=onChange;
+    let db=null,user=null;
+    try{ [db,user]=await Promise.all([use('db'),use('user')]); }catch(e){}
+    if(db&&user){
+      try{
+        const id=await user.id();
+        this.col=db.collection('data/users/'+id);
+        this.mode='db';
+        await new Promise(res=>{
+          let done=false; const fin=()=>{ if(!done){ done=true; res(); } };
+          const t=setTimeout(()=>{ this.mode='local'; this.col=null; this.loadLocal(); fin(); },10000);
+          this.col.onSnapshot(snap=>{
+            clearTimeout(t);
+            const list=[];
+            snap.docs.forEach(d=>{ try{ const j=d.data()&&d.data().json; if(j){ const c=JSON.parse(j); if(c&&c.id) list.push(c); } }catch(e){} });
+            this.merge(list); fin(); this.onChange();
+          },()=>{ clearTimeout(t); this.mode='local'; this.col=null; this.loadLocal(); fin(); });
+        });
+        return;
+      }catch(e){ this.mode='local'; this.col=null; }
+    }
+    this.loadLocal();
+  },
+  loadLocal(){
+    try{ const s=localStorage.getItem(LS_KEY); if(s){ const a=JSON.parse(s); if(Array.isArray(a)) this.clients=a.filter(c=>c&&c.id); } }catch(e){}
+  },
+  merge(list){
+    const byId={}; this.clients.forEach(c=>byId[c.id]=c);
+    const next=list.map(c=>{ const o=byId[c.id]; return (o&&(o.updated||0)>=(c.updated||0))?o:c; });
+    this.clients=next;
+  },
+  persistLocal(){ try{ localStorage.setItem(LS_KEY,JSON.stringify(this.clients)); }catch(e){} },
+  save(c,now){
+    c.updated=Date.now();
+    if(!this.clients.includes(c)) this.clients.push(c);
+    if(this.mode==='local'){ this.persistLocal(); this.ping('ok'); return; }
+    clearTimeout(this.timers[c.id]);
+    this.ping('wait');
+    const run=()=>{ this.col.doc('c_'+c.id).set({json:JSON.stringify(c)}).then(()=>this.ping('ok')).catch(()=>this.ping('err')); };
+    if(now) run(); else this.timers[c.id]=setTimeout(run,700);
+  },
+  flush(c){
+    if(this.mode==='db'){ clearTimeout(this.timers[c.id]); this.ping('wait'); this.col.doc('c_'+c.id).set({json:JSON.stringify(c)}).then(()=>this.ping('ok')).catch(()=>this.ping('err')); }
+    else{ this.persistLocal(); this.ping('ok'); }
+  },
+  ping(st){
+    const el=document.getElementById('saved'); if(!el) return;
+    const t=new Date(); const hh=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
+    el.textContent=st==='ok'?('已儲存 '+hh):st==='wait'?'儲存中…':'儲存失敗，請稍後再試或匯出備份';
+  },
+  remove(c){
+    this.clients=this.clients.filter(x=>x!==c);
+    if(this.mode==='local'){ this.persistLocal(); return; }
+    clearTimeout(this.timers[c.id]);
+    this.col.doc('c_'+c.id).delete().catch(()=>{});
+  }
+};
+
+/* ================= numbers ================= */
+let CL=null, RO=false;   // current client, read-only (client view)
+function getv(p,k,idx){ const v=p.cov&&p.cov[k]; if(!v) return 0; const x=v[idx]; return x!=null?x:(v[0]!=null?v[0]:0); }
+const sum=(c,k,idx)=>c.policies.reduce((t,p)=>t+getv(p,k,idx),0);
+const perPeriod=p=>p.riders.reduce((t,r)=>t+(Number(r.prem)||0),0);
+const annual=p=>perPeriod(p)*(MODE[p.freq]||1);
+const totalAnnual=c=>c.policies.reduce((t,p)=>t+annual(p),0);
+const annualBy=(c,cat)=>c.policies.reduce((t,p)=>t+p.riders.filter(r=>r.cat===cat).reduce((u,r)=>u+(Number(r.prem)||0),0)*(MODE[p.freq]||1),0);
+
+function compute(c){
+  const a=c.assume, income=(a.income||0)*1e4, need=income*(a.years||0)+(a.debt||0)*1e4;
+  const major=Math.max(sum(c,'major',0),sum(c,'cancerLump',0));
+  const C=[
+    {id:'death',grp:'身故',n:'一般身故',w:18,u:'lump',cur:sum(c,'death',0),tar:need,
+      td:'年收入 × '+(a.years||0)+' 年 + 負債',why:'家人在被保險人不在時需要的生活費與債務，是壽險的基本盤。',
+      act:'身故需求通常是最大的缺口，可評估定期壽險，同樣保額的保費通常比終身壽險低。'},
+    {id:'accDeath',grp:'身故',n:'意外身故',w:8,u:'lump',cur:sum(c,'accDeath',0),tar:need,
+      td:'與一般身故需求相同',why:'意外身故通常含一般身故，各張保單的金額已合併計算。',
+      act:'意外身故已有基礎，可與壽險需求一起評估。'},
+    {id:'hosp',grp:'醫療',n:'住院每日給付',w:10,u:'day',cur:sum(c,'hospDaily',0)+sum(c,'roomDiff',0),tar:a.room||0,
+      td:'單人房每日差額 '+nf(a.room||0)+' 元',why:'住院日額加上病房費差額，用來付單人房與住院期間的收入損失。',
+      act:'提高住院日額或病房費差額，涵蓋單人房。'},
+    {id:'medExp',grp:'醫療',n:'住院醫療雜費',w:8,u:'lump',cur:sum(c,'medExp',0),tar:200000,
+      td:'固定 20 萬，作為健保外自費的緩衝',why:'實支實付的醫療雜費限額，以報告的最低值計算。',
+      act:'提高實支實付的醫療雜費限額。'},
+    {id:'surgery',grp:'醫療',n:'手術',w:5,u:'lump',cur:sum(c,'surgery',1),tar:200000,
+      td:'固定 20 萬',why:'手術給付的最高額度，以報告的最高值計算。',
+      act:'補強手術給付額度。'},
+    {id:'major',grp:'重大傷病',n:'重大疾病／癌症一次金',w:18,u:'lump',cur:major,tar:Math.max(1e6,income*2),
+      td:'年收入的 2 倍，至少 100 萬',why:'確診後一次給付，補治療期間的收入中斷與自費。重大疾病與癌症兩項可能不重複給付，這裡取較高者。',
+      act:'可評估重大疾病或癌症一次金，保額至少涵蓋治療與休養期間的收入。'},
+    {id:'cancerTx',grp:'重大傷病',n:'癌症治療給付',w:5,u:'each',cur:sum(c,'cancerTx',0),tar:2000,
+      td:'固定 2,000 元／日或次',why:'癌症住院日額、化療、放療、標靶等治療期間的給付。',
+      act:'可評估癌症住院日額或化療放療給付，補治療期間的自費。'},
+    {id:'disIncome',grp:'失能與長照',n:'失能月給付',w:10,u:'month',cur:sum(c,'disIncome',0),tar:a.living||0,
+      td:'每月生活費 '+nf(a.living||0)+' 元',why:'長期無法工作時每月給付。疾病造成的失能請依條款確認。',
+      act:'可評估失能扶助金，補長期無法工作的收入。'},
+    {id:'ltc',grp:'失能與長照',n:'失能／長照一次金',w:10,u:'lump',cur:sum(c,'ltc',0),tar:(a.living||0)*12*3,
+      td:'每月生活費 × 12 個月 × 3 年',why:'失能或需要長期照顧時的一次給付。',
+      act:'目前疾病造成的失能與長照沒有保障，可評估長照或失能一次金。'},
+    {id:'accMed',grp:'意外',n:'意外醫療',w:8,u:'lump',cur:sum(c,'accMed',0),tar:50000,
+      td:'固定 5 萬',why:'意外傷害的實支實付醫療限額。',
+      act:'提高意外醫療限額。'}
+  ];
+  C.forEach(x=>{
+    x.r=x.tar>0?Math.min(1,x.cur/x.tar):1;
+    x.st=x.cur<=0&&x.tar>0?'none':x.r>=1?'good':x.r>=0.6?'fair':'bad';
+    x.loss=x.w*(1-x.r);
+  });
+  const W=C.reduce((t,x)=>t+x.w,0);
+  const score=Math.round(C.reduce((t,x)=>t+x.w*x.r,0)/W*100);
+  return {C,score,need,income};
+}
+const ST={good:['足夠','good'],fair:['尚可','warn'],bad:['不足','bad'],none:['沒有','bad']};
+
+function atYear(p,y){
+  if(p.steps&&p.steps.length){
+    const st=p.steps.slice().sort((a,b)=>a[0]-b[0]);
+    let s=st[0];
+    for(const t of st){ if(t[0]<=y) s=t; else break; }
+    return [s[1]||0,s[2]||0];
+  }
+  return [getv(p,'death',0),getv(p,'accDeath',0)];
+}
+function seriesData(c){
+  const out=[];
+  for(let y=CUR_Y;y<=CUR_Y+55;y++){
+    let d=0,a=0;
+    c.policies.forEach(p=>{ const v=atYear(p,y); d+=v[0]; a+=v[1]; });
+    out.push({y,d,a});
+  }
+  return out;
+}
+function events(c){
+  const D=seriesData(c), E=[];
+  E.push({y:CUR_Y,text:'目前：一般身故 '+yuan(D[0].d)+'，意外身故 '+yuan(D[0].a)});
+  for(let i=1;i<D.length;i++){
+    const diff=D[i].a-D[i-1].a;
+    if(diff<=-100000) E.push({y:D[i].y,drop:diff,text:'意外身故保障下降：'+yuan(D[i-1].a)+' → '+yuan(D[i].a)});
+  }
+  c.policies.forEach(p=>{
+    if(p.payYears&&p.startY){
+      const y=p.startY+p.payYears-1;
+      if(y<CUR_Y) return;
+      const main=p.riders.find(r=>r.main)||p.riders[0];
+      E.push({y,text:p.insurer+' '+(main?(main.code||main.name):'')+' 主約約在此年繳畢'});
+    }
+  });
+  return E.sort((a,b)=>a.y-b.y);
+}
+
+/* ================= renderers ================= */
+const gaugeClass=s=>s>=80?'good':s>=60?'mid':s>=40?'warn':'bad';
+const verdictOf=s=>s>=80?'保障完整':s>=60?'大致夠用':s>=40?'保障偏薄':'缺口明顯';
+
+function renderOverview(c,R){
+  const {C,score}=R;
+  const CIRC=2*Math.PI*54;
+  const strong=C.filter(x=>x.st==='good').map(x=>x.n);
+  const weak=C.slice().sort((a,b)=>b.loss-a.loss).filter(x=>x.st!=='good').slice(0,2).map(x=>x.n);
+  let lead='';
+  if(c.policies.length===0) lead='還沒有保單。到「保單」頁用圖片匯入，或手動新增。';
+  else{
+    if(strong.length) lead+='已達標：'+strong.join('、')+'。';
+    if(weak.length) lead+='缺口最大的是'+weak.join('與')+'。';
+    if(!lead) lead='目前各項保障都達到估算目標。';
+  }
+  $('#hero').innerHTML=
+    '<svg class="gauge" viewBox="0 0 140 140" role="img" aria-label="健檢分數 '+score+' 分">'+
+    '<circle class="g-track" cx="70" cy="70" r="54"/>'+
+    '<circle class="g-fill '+gaugeClass(score)+'" cx="70" cy="70" r="54" transform="rotate(-90 70 70)" stroke-dasharray="'+CIRC.toFixed(1)+'" stroke-dashoffset="'+(CIRC*(1-score/100)).toFixed(1)+'"/>'+
+    '<text class="g-num" x="70" y="78" text-anchor="middle">'+score+'</text>'+
+    '<text class="g-sub" x="70" y="98" text-anchor="middle">/ 100</text></svg>'+
+    '<div class="hero-text"><p class="verdict">'+verdictOf(score)+'</p><p class="lead">'+esc(lead)+'</p></div>';
+
+  const tot=totalAnnual(c), acc=annualBy(c,'acc');
+  $('#stats').innerHTML=
+    '<div class="stat"><span>年繳化保費</span><b>'+nf(tot)+'</b></div>'+
+    '<div class="stat"><span>占年收入</span><b>'+(R.income>0?(tot/R.income*100).toFixed(1)+'%':'—')+'</b></div>'+
+    '<div class="stat"><span>意外險占保費</span><b>'+(tot>0?pct(acc/tot):'—')+'</b></div>';
+
+  const top=C.slice().sort((a,b)=>b.loss-a.loss).filter(x=>x.st!=='good').slice(0,3);
+  $('#prio').innerHTML=top.length?top.map(x=>
+    '<li><div class="row"><b>'+esc(x.n)+'</b><span class="pill '+ST[x.st][1]+'">'+ST[x.st][0]+'</span></div>'+
+    '<p class="gapline">現有 <span class="num">'+val(x.cur,x.u)+'</span>，需要 <span class="num">'+val(x.tar,x.u)+'</span></p>'+
+    '<p class="act">'+esc(x.act)+'</p></li>').join('')
+    :'<li><p class="act">各項保障都已達到估算目標。</p></li>';
+
+  const F=[];
+  const major=C.find(x=>x.id==='major'), d=C.find(x=>x.id==='death'), ad=C.find(x=>x.id==='accDeath');
+  const accPct=tot>0?acc/tot:0;
+  if(accPct>=0.4&&major.r<0.5) F.push(['warn','注意','年繳保費約 '+pct(accPct)+'（'+nf(acc)+' 元）花在意外險，疾病端的重大疾病／癌症一次金只有 '+yuan(major.cur)+'。']);
+  if(d.cur>0&&ad.cur>=d.cur*3) F.push(['warn','注意','意外身故 '+yuan(ad.cur)+' 約是一般身故的 '+(ad.cur/d.cur).toFixed(1)+' 倍，因疾病身故只給 '+yuan(d.cur)+'。']);
+  const drops=events(c).filter(e=>e.drop);
+  if(drops.length) F.push(['warn','到期','意外身故保障會分段下降：'+drops.map(e=>'民國'+e.y+'年 −'+yuan(-e.drop)).join('、')+'。']);
+  if(c.policies.length){
+    const none=C.filter(x=>x.st==='none').map(x=>x.n);
+    if(none.length) F.push(['bad','沒有','完全沒有：'+none.join('、')+'。']);
+  }
+  const ones=[]; c.policies.forEach(p=>p.riders.forEach(r=>{ if(r.term==='1年') ones.push(r.code||r.name); }));
+  if(ones.length) F.push(['warn','續保','有 '+ones.length+' 項一年期附約（'+ones.join('、')+'），保費可能隨年齡調整，續保時要留意。']);
+  const longs=[]; c.policies.forEach(p=>p.riders.forEach(r=>{ if(r.cat==='med'&&!r.main&&parseInt(r.term,10)>=40) longs.push((r.code||r.name)+' '+r.term); }));
+  if(longs.length) F.push(['warn','確認','住院類附約（'+longs.join('、')+'）的繳費年期有限，到期後保障是否延續，請向保險公司確認。']);
+  const goods=C.filter(x=>x.st==='good').map(x=>x.n);
+  if(goods.length&&c.policies.length) F.push(['good','做得好',goods.join('、')+' 已達估算目標。']);
+  c.policies.filter(p=>p.waiver).forEach(p=>F.push(['good','做得好',p.insurer+' 含豁免保費。']));
+  $('#finds').innerHTML=F.slice(0,7).map(f=>{
+    const cls=f[0]==='good'?'good':f[0]==='bad'?'bad':'warn';
+    return '<li><span class="pill '+cls+'">'+f[1]+'</span><span>'+esc(f[2])+'</span></li>';
+  }).join('')||'<li><span></span><span class="note" style="margin:0">匯入保單後會列出檢視重點。</span></li>';
+}
+
+function renderGaps(c,R){
+  const groups=['身故','醫療','重大傷病','失能與長照','意外'];
+  $('#gaplist').innerHTML=groups.map(g=>{
+    const rows=R.C.filter(x=>x.grp===g).map(x=>{
+      const bc=x.st==='good'?'good':x.st==='fair'?'warn':'bad';
+      return '<li class="gap"><div class="gap-top"><b>'+esc(x.n)+'</b><span class="pill '+ST[x.st][1]+'">'+ST[x.st][0]+' · '+Math.round(x.r*100)+'%</span></div>'+
+        '<div class="bar '+bc+'"><i style="width:'+Math.max(x.r*100,x.cur>0?2:0)+'%"></i></div>'+
+        '<div class="gap-nums"><span>現有 <b>'+val(x.cur,x.u)+'</b></span><span>需要 <b>'+val(x.tar,x.u)+'</b></span></div>'+
+        '<p class="gap-why">目標算法：'+esc(x.td)+'。'+esc(x.why)+'</p></li>';
+    }).join('');
+    return '<div class="group"><h2>'+g+'</h2><ul class="gaps">'+rows+'</ul></div>';
+  }).join('');
+}
+
+function renderPremium(c){
+  const tot=totalAnnual(c);
+  const parts=['acc','med','life'].map(k=>({k,v:annualBy(c,k)})).filter(x=>x.v>0);
+  $('#prem').innerHTML=
+    '<div class="prem-total"><span>年繳化保費</span><b>NT$ '+nf(tot)+'</b></div>'+
+    '<div class="stack" role="img" aria-label="保費組成">'+parts.map(x=>'<i style="width:'+(tot?x.v/tot*100:0)+'%;background:'+CATV[x.k]+'"></i>').join('')+'</div>'+
+    '<ul class="legend">'+parts.map(x=>'<li><span class="dot" style="background:'+CATV[x.k]+'"></span>'+CATN[x.k]+'<span class="amt">'+nf(x.v)+' 元 · '+pct(tot?x.v/tot:0)+'</span></li>').join('')+'</ul>'+
+    '<p class="note">半年繳、季繳、月繳的保單以每期保費乘以期數換算為年繳。</p>';
+}
+
+const OPEN=new Set();
+function metaOf(p){
+  return [p.start&&('生效 民國'+p.start),p.freq+(p.pay?'／'+p.pay:''),'年繳化 '+nf(annual(p))+' 元'].filter(Boolean).join(' · ');
+}
+function polHTML(p){
+  const open=OPEN.has(p.id)&&!RO;
+  const riders=p.riders.map(r=>{
+    const sub=[r.code,r.term&&(r.term+(/年|期/.test(r.term)&&!/期/.test(r.term)?'期':'')),r.amt&&('保額 '+r.amt)].filter(Boolean).join(' · ');
+    return '<li><div><b>'+esc(r.name)+'</b>'+(r.main?'<span class="tag">主約</span>':'')+'<span class="tag">'+CATN[r.cat]+'</span><span class="sub">'+esc(sub)+'</span></div><span class="p">'+nf(r.prem||0)+'</span></li>';
+  }).join('');
+  const nl=(p.notes||[]).filter(Boolean); const notes=nl.length?'<ul class="notes">'+nl.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul>':'';
+  let editor='';
+  if(open){
+    const opt=(v,cur,t)=>'<option value="'+v+'"'+(cur===v?' selected':'')+'>'+t+'</option>';
+    const basics='<div class="addform">'+
+      '<label>保險公司<input type="text" data-id="'+p.id+'" data-pf="insurer" value="'+esc(p.insurer)+'"></label>'+
+      '<label>保單號碼<input type="text" data-id="'+p.id+'" data-pf="no" value="'+esc(p.no)+'"></label>'+
+      '<label>生效日（民國 年/月/日）<input type="text" data-id="'+p.id+'" data-pf="start" value="'+esc(p.start||'')+'" placeholder="102/01/15"></label>'+
+      '<label>繳別<select data-id="'+p.id+'" data-pf="freq">'+Object.keys(MODE).reverse().map(k=>opt(k,p.freq,k)).join('')+'</select></label>'+
+      '<label>主約繳費年期<input type="number" inputmode="numeric" min="0" data-id="'+p.id+'" data-pf="payYears" value="'+(p.payYears||'')+'"></label>'+
+      '<label>繳費方式<input type="text" data-id="'+p.id+'" data-pf="pay" value="'+esc(p.pay||'')+'" placeholder="信用卡"></label></div>';
+    const rs=p.riders.map((r,j)=>
+      '<div class="rcard"><div class="addform">'+
+      '<label>險種名稱<input type="text" data-id="'+p.id+'" data-j="'+j+'" data-rf="name" value="'+esc(r.name)+'"></label>'+
+      '<label>分類<select data-id="'+p.id+'" data-j="'+j+'" data-rf="cat">'+opt('med',r.cat,'醫療')+opt('acc',r.cat,'意外')+opt('life',r.cat,'壽險與儲蓄')+'</select></label>'+
+      '<label>每期保費（元）<input type="number" inputmode="numeric" min="0" data-id="'+p.id+'" data-j="'+j+'" data-rf="prem" value="'+(r.prem||0)+'"></label>'+
+      '<label>險種代碼<input type="text" data-id="'+p.id+'" data-j="'+j+'" data-rf="code" value="'+esc(r.code||'')+'"></label>'+
+      '<label>繳費年期<input type="text" data-id="'+p.id+'" data-j="'+j+'" data-rf="term" value="'+esc(r.term||'')+'" placeholder="20年"></label>'+
+      '<label>保額<input type="text" data-id="'+p.id+'" data-j="'+j+'" data-rf="amt" value="'+esc(r.amt||'')+'"></label></div>'+
+      '<div class="actions" style="margin-top:6px"><label class="row-inline"><input type="checkbox" data-id="'+p.id+'" data-j="'+j+'" data-rf="main"'+(r.main?' checked':'')+'>主約</label>'+
+      '<button class="btn danger" type="button" data-act="delr" data-id="'+p.id+'" data-j="'+j+'">刪除這個險種</button></div></div>').join('');
+    const grid=FIELDS.map(f=>{
+      const v=(p.cov&&p.cov[f.k])||[];
+      const lo=v[0]!=null?v[0]:'', hi=v[1]!=null?v[1]:'';
+      if(f.range){
+        return '<div class="row"><span>'+f.n+'</span>'+
+          '<input type="number" inputmode="numeric" min="0" placeholder="最低" aria-label="'+f.n+' 最低" data-id="'+p.id+'" data-k="'+f.k+'" data-j="0" value="'+lo+'">'+
+          '<input type="number" inputmode="numeric" min="0" placeholder="最高" aria-label="'+f.n+' 最高" data-id="'+p.id+'" data-k="'+f.k+'" data-j="1" value="'+hi+'"></div>';
+      }
+      return '<div class="row one"><span>'+f.n+'</span>'+
+        '<input type="number" inputmode="numeric" min="0" placeholder="金額（元）" aria-label="'+f.n+'" data-id="'+p.id+'" data-k="'+f.k+'" data-j="0" value="'+lo+'"></div>';
+    }).join('');
+    const notesEd='<h3 style="font-size:14px;margin-top:16px">備註</h3>'+(p.notes||[]).map((n,j)=>
+      '<div class="nrow"><input type="text" data-id="'+p.id+'" data-j="'+j+'" data-nf="1" value="'+esc(n)+'" aria-label="備註 '+(j+1)+'"><button class="btn danger sm" type="button" data-act="deln" data-id="'+p.id+'" data-j="'+j+'">刪除</button></div>').join('')+
+      '<div class="actions" style="margin-top:6px"><button class="btn" type="button" data-act="addn" data-id="'+p.id+'">新增備註</button></div>';
+    const stepsEd='<h3 style="font-size:14px;margin-top:16px">逐年身故保障（選填）</h3><p class="note" style="margin:0 0 4px">填「從這一年起」的保額，單位元。沒有填就以固定保額計算。</p>'+
+      ((p.steps&&p.steps.length)?'<div class="srow note" style="margin:0"><span>民國年</span><span>一般身故</span><span>意外身故</span><span></span></div>':'')+
+      (p.steps||[]).map((t,j)=>'<div class="srow">'+
+        '<input type="number" inputmode="numeric" data-id="'+p.id+'" data-j="'+j+'" data-sf="0" value="'+t[0]+'" aria-label="年">'+
+        '<input type="number" inputmode="numeric" min="0" data-id="'+p.id+'" data-j="'+j+'" data-sf="1" value="'+t[1]+'" aria-label="一般身故">'+
+        '<input type="number" inputmode="numeric" min="0" data-id="'+p.id+'" data-j="'+j+'" data-sf="2" value="'+t[2]+'" aria-label="意外身故">'+
+        '<button class="btn danger sm" type="button" data-act="dels" data-id="'+p.id+'" data-j="'+j+'">刪除</button></div>').join('')+
+      '<div class="actions" style="margin-top:6px"><button class="btn" type="button" data-act="adds" data-id="'+p.id+'">新增一列</button></div>';
+    editor='<div class="edit"><h3 style="font-size:14px">基本資料</h3>'+basics+
+      '<h3 style="font-size:14px;margin-top:16px">險種與保費</h3>'+rs+
+      '<div class="actions" style="margin-top:0"><button class="btn" type="button" data-act="addr" data-id="'+p.id+'">新增險種</button></div>'+
+      '<h3 style="font-size:14px;margin-top:16px">保障金額</h3><p class="note" style="margin:0 0 6px">留白代表沒有這項保障。有區間的項目填最低與最高，單位為元。</p>'+grid+notesEd+stepsEd+'</div>';
+  }
+  return '<article class="card pol" data-id="'+p.id+'">'+
+    '<div class="pol-head"><div><h3>'+esc(p.insurer)+'</h3><p class="no num">'+esc(p.no)+'</p></div>'+
+    '<div class="pol-prem"><b>'+nf(perPeriod(p))+'</b><span>元／'+(p.freq==='年繳'?'年':p.freq.replace('繳','')+'期')+'</span></div></div>'+
+    '<p class="meta">'+esc(metaOf(p))+'</p>'+
+    (open?'':'<ul class="riders">'+riders+'</ul>'+notes)+
+    (RO?'':'<div class="actions"><button class="btn'+(open?' primary':'')+'" data-act="edit" data-id="'+p.id+'" aria-expanded="'+open+'">'+(open?'完成編輯':'編輯這張保單')+'</button>'+
+    (open?'':'<button class="btn" data-act="dup" data-id="'+p.id+'">複製</button><button class="btn danger" data-act="del" data-id="'+p.id+'">刪除</button>')+'</div>')+
+    editor+'</article>';
+}
+function refreshPolHead(p){
+  const a=document.querySelector('article[data-id="'+p.id+'"]'); if(!a) return;
+  a.querySelector('h3').textContent=p.insurer;
+  a.querySelector('.no').textContent=p.no;
+  a.querySelector('.pol-prem b').textContent=nf(perPeriod(p));
+  a.querySelector('.pol-prem span').textContent='元／'+(p.freq==='年繳'?'年':p.freq.replace('繳','')+'期');
+  a.querySelector('.meta').textContent=metaOf(p);
+}
+function renderPolicies(c){
+  $('#pol-list').innerHTML=c.policies.length?c.policies.map(polHTML).join(''):(RO?'':'<div class="empty" style="margin-top:14px">這位客戶還沒有保單。</div>');
+}
+
+function niceStep(x){ const k=[10,20,25,50,100,200,250,500,1000,2000,5000]; return k.find(v=>v>=x)||5000; }
+function renderChart(c,R){
+  const D=seriesData(c), W=640,H=290,L=46,Rr=12,T=22,B=30, need=R.need/1e4;
+  const y0=CUR_Y,y1=CUR_Y+55;
+  const maxW=Math.max(need,...D.map(d=>d.a/1e4),...D.map(d=>d.d/1e4),10)*1.05;
+  const step=niceStep(maxW/4), top=step*Math.ceil(maxW/step);
+  const x=y=>L+(y-y0)/(y1-y0)*(W-L-Rr), yy=v=>T+(1-v/top)*(H-T-B);
+  let g='<text class="ax" x="'+(L-6)+'" y="12" text-anchor="end">萬元</text>';
+  for(let v=0;v<=top+1e-9;v+=step){
+    g+='<line class="grid" x1="'+L+'" x2="'+(W-Rr)+'" y1="'+yy(v).toFixed(1)+'" y2="'+yy(v).toFixed(1)+'"/>'+
+       '<text class="ax" x="'+(L-6)+'" y="'+(yy(v)+4).toFixed(1)+'" text-anchor="end">'+v+'</text>';
+  }
+  for(let y=y0;y<=y1;y+=5){ g+='<text class="ax" x="'+x(y).toFixed(1)+'" y="'+(H-10)+'" text-anchor="middle">'+y+'</text>'; }
+  const path=key=>{
+    let d='';
+    D.forEach((p,i)=>{ const v=yy(p[key]/1e4).toFixed(1); d+=i?('H'+x(p.y).toFixed(1)+'V'+v):('M'+x(p.y).toFixed(1)+' '+v); });
+    return d;
+  };
+  const ny=yy(need).toFixed(1);
+  g+='<line class="ln" x1="'+L+'" x2="'+(W-Rr)+'" y1="'+ny+'" y2="'+ny+'"/>'+
+     '<text class="ax" x="'+(W-Rr)+'" y="'+(yy(need)-6).toFixed(1)+'" text-anchor="end">估算需求 '+yuan(R.need)+'</text>'+
+     '<path class="l2" d="'+path('a')+'"/><path class="l1" d="'+path('d')+'"/>';
+  $('#chart').innerHTML=g;
+}
+function renderEvents(c){
+  $('#events').innerHTML=events(c).map(e=>
+    '<li><div class="y">民國'+e.y+'年<small>西元 '+(e.y+1911)+'</small></div><div>'+esc(e.text)+'</div></li>').join('');
+}
+function updateWs(){
+  if(!CL) return;
+  const R=compute(CL);
+  renderOverview(CL,R); renderGaps(CL,R); renderChart(CL,R); renderEvents(CL); renderPremium(CL);
+}
+
+/* ================= home ================= */
+function renderHome(){
+  const q=$('#q').value.trim().toLowerCase();
+  const rows=Store.clients.map(c=>({c,R:compute(c)})).filter(x=>!q||(x.c.name||'').toLowerCase().includes(q));
+  const s=$('#sort').value;
+  rows.sort((a,b)=>s==='low'?a.R.score-b.R.score:s==='name'?(a.c.name||'').localeCompare(b.c.name||'','zh-Hant'):(b.c.updated||0)-(a.c.updated||0));
+  const all=Store.clients.map(c=>compute(c).score);
+  const avg=all.length?Math.round(all.reduce((t,x)=>t+x,0)/all.length):null;
+  const low=all.filter(x=>x<60).length;
+  $('#home-stats').innerHTML=
+    '<div class="stat"><span>客戶數</span><b>'+Store.clients.length+'</b></div>'+
+    '<div class="stat"><span>平均分數</span><b>'+(avg==null?'—':avg)+'</b></div>'+
+    '<div class="stat"><span>低於 60 分</span><b>'+low+'</b></div>';
+  $('#clist').innerHTML=rows.length?rows.map(({c,R})=>
+    '<li class="cwrap"><button class="crow" type="button" data-id="'+c.id+'">'+
+    '<b>'+esc(c.name||'未命名')+(c.example?'<span class="tag">範例</span>':'')+'</b>'+
+    '<span class="score"><b style="color:var(--'+(R.score>=80?'good':R.score>=60?'accent':R.score>=40?'warn':'bad')+')">'+R.score+'</b><span class="pill '+(R.score>=60?'good':R.score>=40?'warn':'bad')+'">'+verdictOf(R.score)+'</span></span>'+
+    '<span class="sub">'+c.policies.length+' 張保單 · 年繳 '+nf(totalAnnual(c))+' 元 · 更新 '+ymd(c.updated||Date.now())+(c.note?' · '+esc(c.note):'')+'</span></button><button class="btn danger sm" type="button" data-del="'+c.id+'">刪除</button></li>').join('')
+    :'<li class="empty">'+(Store.clients.length?'沒有符合的客戶。':'還沒有客戶。在下方新增第一位，或加入範例客戶看看報告長什麼樣子。')+'</li>';
+  $('#where').textContent=Store.mode==='db'?'資料存在你的帳號，只有你看得到':'資料存在這個裝置上，請定期匯出備份';
+}
+
+/* ================= navigation ================= */
+function showSection(id){ ['v-lock','v-home','v-ws'].forEach(s=>{ $('#'+s).hidden=(s!==id); }); }
+let TAB='overview';
+function showTab(t){
+  if(RO&&t==='share') t='overview';
+  if(!TABS.includes(t)) t='overview';
+  TAB=t;
+  TABS.forEach(k=>{ $('#t-'+k).hidden=(k!==t); });
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
+}
+function openClient(c,ro){
+  CL=c; RO=!!ro;
+  showSection('v-ws');
+  $('#back').hidden=RO;
+  $('#nm-edit').hidden=RO; $('#nm-show').hidden=!RO;
+  $('#tab-share').hidden=RO;
+  $('#ref').hidden=RO; $('#addbox').hidden=RO; $('#del-client').hidden=RO; $('#nt-edit').hidden=RO; $('#save-now').hidden=RO; $('#saved').hidden=RO;
+  $('#nm').value=c.name||''; $('#nt').value=c.note||''; $('#saved').textContent='變更會自動儲存'; $('#nm-show').textContent=(c.name||'')+' 的保單健檢';
+  $('#a-note').textContent=RO?'可以調整這些數字，看缺口如何變化。調整只在這個畫面有效，不會儲存。':'先填客戶實際的收入與負擔，分數與缺口會立刻更新。';
+  [['income','#a-income'],['debt','#a-debt'],['years','#a-years'],['room','#a-room'],['living','#a-living']].forEach(([k,sel])=>{ $(sel).value=c.assume[k]; });
+  OPEN.clear(); clearRef(); resetShare();
+  renderPolicies(c); updateWs(); showTab('overview');
+  window.scrollTo(0,0);
+}
+function goHome(){ CL=null; RO=false; showSection('v-home'); renderHome(); window.scrollTo(0,0); }
+
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
+$('#back').addEventListener('click',goHome);
+$('#clist').addEventListener('click',e=>{
+  const d=e.target.closest('[data-del]');
+  if(d){ const c=Store.clients.find(x=>x.id===d.dataset.del); if(c) arm(d,'再按一次刪除',()=>{ Store.remove(c); renderHome(); }); return; }
+  const b=e.target.closest('.crow'); if(!b) return;
+  const c=Store.clients.find(x=>x.id===b.dataset.id); if(c) openClient(c,false);
+});
+$('#q').addEventListener('input',renderHome);
+$('#sort').addEventListener('change',renderHome);
+
+function arm(btn,label,fn){
+  if(btn.dataset.armed){ delete btn.dataset.armed; fn(); return; }
+  btn.dataset.armed='1'; btn.dataset.old=btn.textContent; btn.textContent=label;
+  setTimeout(()=>{ if(btn.isConnected&&btn.dataset.armed){ delete btn.dataset.armed; btn.textContent=btn.dataset.old; } },3000);
+}
+
+/* ---- client CRUD ---- */
+function newClient(name){ return {id:rid(),name,updated:Date.now(),assume:{income:60,debt:0,years:10,room:3000,living:30000},policies:[]}; }
+$('#newc').addEventListener('submit',e=>{
+  e.preventDefault();
+  const n=$('#newc-name').value.trim(); if(!n) return;
+  const c=newClient(n); Store.save(c,true); $('#newc').reset(); openClient(c,false);
+});
+$('#ex-add').addEventListener('click',()=>{ const c=exampleClient(); Store.save(c,true); renderHome(); });
+$('#nm').addEventListener('input',e=>{ if(!CL||RO) return; CL.name=e.target.value; Store.save(CL); });
+[['income','#a-income'],['debt','#a-debt'],['years','#a-years'],['room','#a-room'],['living','#a-living']].forEach(([k,sel])=>{
+  $(sel).addEventListener('input',e=>{ if(!CL) return; CL.assume[k]=Math.max(0,Number(e.target.value)||0); if(!RO) Store.save(CL); updateWs(); });
+});
+$('#del-client').addEventListener('click',e=>{
+  arm(e.currentTarget,'再按一次刪除這位客戶',()=>{ Store.remove(CL); goHome(); });
+});
+
+$('#nt').addEventListener('input',e=>{ if(!CL||RO) return; CL.note=e.target.value; Store.save(CL); });
+$('#save-now').addEventListener('click',()=>{ if(CL&&!RO) Store.flush(CL); });
+let refUrls=[];
+function clearRef(){ refUrls.forEach(u=>URL.revokeObjectURL(u)); refUrls=[]; const b=$('#ref-box'); if(b) b.innerHTML=''; const c=$('#ref-clear'); if(c) c.hidden=true; }
+$('#ref-file').addEventListener('change',e=>{
+  clearRef();
+  Array.from(e.target.files).forEach(f=>{ const u=URL.createObjectURL(f); refUrls.push(u); const im=document.createElement('img'); im.src=u; im.alt=f.name; $('#ref-box').appendChild(im); });
+  $('#ref-clear').hidden=refUrls.length===0;
+});
+$('#ref-clear').addEventListener('click',()=>{ clearRef(); $('#ref-file').value=''; });
+/* ---- policy editing ---- */
+$('#pol-list').addEventListener('click',e=>{
+  if(RO) return;
+  const b=e.target.closest('button[data-act]'); if(!b) return;
+  const id=b.dataset.id, p=CL.policies.find(x=>x.id===id);
+  const act=b.dataset.act;
+  if(act==='edit'){ if(OPEN.has(id)) OPEN.delete(id); else OPEN.add(id); renderPolicies(CL); }
+  else if(act==='del'){
+    arm(b,'再按一次刪除',()=>{ CL.policies=CL.policies.filter(x=>x.id!==id); OPEN.delete(id); Store.save(CL,true); renderPolicies(CL); updateWs(); });
+  } else if(act==='dup'&&p){
+    const q=JSON.parse(JSON.stringify(p)); q.id=rid(); q.no=(p.no||'')+'（複本）';
+    CL.policies.push(q); Store.save(CL,true); renderPolicies(CL); updateWs();
+  } else if(act==='addn'&&p){
+    (p.notes=p.notes||[]).push(''); Store.save(CL); renderPolicies(CL);
+  } else if(act==='deln'&&p){
+    p.notes.splice(Number(b.dataset.j),1); Store.save(CL); renderPolicies(CL);
+  } else if(act==='adds'&&p){
+    p.steps=p.steps||[]; const last=p.steps[p.steps.length-1];
+    p.steps.push([last?last[0]+1:CUR_Y,last?last[1]:getv(p,'death',0),last?last[2]:getv(p,'accDeath',0)]);
+    Store.save(CL); renderPolicies(CL); updateWs();
+  } else if(act==='dels'&&p){
+    p.steps.splice(Number(b.dataset.j),1); if(!p.steps.length) p.steps=null;
+    Store.save(CL); renderPolicies(CL); updateWs();
+  } else if(act==='addr'&&p){
+    p.riders.push({code:'',name:'新險種',cat:'med',term:'',amt:'',prem:0,main:0});
+    Store.save(CL); renderPolicies(CL); updateWs();
+  } else if(act==='delr'&&p){
+    const j=Number(b.dataset.j);
+    arm(b,'再按一次刪除',()=>{ p.riders.splice(j,1); Store.save(CL); renderPolicies(CL); updateWs(); });
+  }
+});
+$('#pol-list').addEventListener('input',e=>{
+  if(RO) return;
+  const t=e.target; if(!t.dataset) return;
+  const p=CL.policies.find(x=>x.id===t.dataset.id); if(!p) return;
+  if(t.dataset.nf){ p.notes[Number(t.dataset.j)]=t.value; Store.save(CL); return; }
+  if(t.dataset.sf){ const row=p.steps&&p.steps[Number(t.dataset.j)]; if(row) row[Number(t.dataset.sf)]=Math.max(0,Number(t.value)||0); Store.save(CL); updateWs(); return; }
+  if(t.dataset.pf){
+    const k=t.dataset.pf;
+    if(k==='payYears') p.payYears=t.value===''?null:Math.max(0,Number(t.value)||0);
+    else p[k]=t.value;
+    if(k==='start'){ const y=parseInt(t.value,10); p.startY=(y>=60&&y<=200)?y:null; }
+    Store.save(CL); refreshPolHead(p); updateWs(); return;
+  }
+  if(t.dataset.rf){
+    const r=p.riders[Number(t.dataset.j)]; if(!r) return;
+    const k=t.dataset.rf;
+    if(k==='prem') r.prem=Math.max(0,Number(t.value)||0);
+    else if(k==='main') r.main=t.checked?1:0;
+    else r[k]=t.value;
+    Store.save(CL); refreshPolHead(p); updateWs(); return;
+  }
+  if(!t.dataset.k) return;
+  const k=t.dataset.k, j=Number(t.dataset.j);
+  const v=t.value.trim()===''?null:Math.max(0,Number(t.value)||0);
+  p.cov=p.cov||{};
+  const cur=(p.cov[k]||[null,null]).slice(0,2); while(cur.length<2) cur.push(null);
+  cur[j]=v;
+  if(cur[0]==null&&cur[1]==null) delete p.cov[k]; else p.cov[k]=cur;
+  if(k==='death'||k==='accDeath') p.steps=null;
+  Store.save(CL); updateWs();
+});
+$('#addform').addEventListener('submit',e=>{
+  e.preventDefault();
+  const prem=Math.max(0,Number($('#np-prem').value)||0);
+  const p={id:rid(),insurer:$('#np-insurer').value.trim(),no:$('#np-no').value.trim(),start:'',startY:null,
+    freq:$('#np-freq').value,pay:'',payYears:null,
+    riders:[{code:'',name:$('#np-name').value.trim(),cat:$('#np-cat').value,term:'',amt:'',prem,main:1}],cov:{},steps:null,notes:[]};
+  CL.policies.push(p); OPEN.add(p.id); Store.save(CL);
+  $('#addform').reset(); $('#addbox').open=false;
+  renderPolicies(CL); updateWs();
+});
+
+/* ================= backup ================= */
+async function saveFile(name,data){
+  const blob=new Blob([data],{type:'text/plain;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+$('#bk-out').addEventListener('click',async()=>{
+  const st=$('#bk-st'); st.className='status';
+  try{ await saveFile('保單健檢備份-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({v:2,clients:Store.clients})); st.textContent='已匯出備份。檔案含客戶個資，請妥善保管。'; }
+  catch(e){ st.className='status err'; st.textContent='無法儲存檔案。'; }
+});
+$('#bk-in').addEventListener('change',async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const st=$('#bk-st'); st.className='status';
+  try{
+    const o=JSON.parse(await f.text());
+    const list=Array.isArray(o)?o:o.clients;
+    if(!Array.isArray(list)) throw new Error('bad');
+    let n=0;
+    list.forEach(c=>{
+      if(!c||!c.id||!Array.isArray(c.policies)||!c.assume) return;
+      const ex=Store.clients.find(x=>x.id===c.id);
+      if(ex&&(ex.updated||0)>=(c.updated||0)) return;
+      if(ex) Store.clients=Store.clients.filter(x=>x!==ex);
+      Store.save(Object.assign(c,{updated:c.updated||Date.now()}),true); n++;
+    });
+    st.textContent='已匯入 '+n+' 位客戶。'; renderHome();
+  }catch(err){ st.className='status err'; st.textContent='備份檔格式不正確。'; }
+  e.target.value='';
+});
+
+/* ================= encrypted sharing ================= */
+const te=new TextEncoder(), td=new TextDecoder();
+const b64=u8=>{ let s=''; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
+const unb64=s=>{ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; const b=atob(s), u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; };
+async function keyFrom(pw,salt){
+  const base=await crypto.subtle.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function encryptObj(obj,pw){
+  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await keyFrom(pw,salt);
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,te.encode(JSON.stringify(obj))));
+  const out=new Uint8Array(28+ct.length); out.set(salt,0); out.set(iv,16); out.set(ct,28);
+  return 'BJ1.'+b64(out);
+}
+async function decryptCode(code,pw){
+  code=code.replace(/\s+/g,'');
+  if(!code.startsWith('BJ1.')) throw new Error('format');
+  const u=unb64(code.slice(4));
+  if(u.length<45) throw new Error('format');
+  const key=await keyFrom(pw,u.slice(0,16));
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(16,28)},key,u.slice(28));
+  return JSON.parse(td.decode(pt));
+}
+function maskNo(s){ s=String(s||''); return s.length>3?'＊＊＊'+s.slice(-3):s; }
+function resetShare(){ $('#sh-out').hidden=true; $('#sh-st').textContent=''; $('#sh-code').value=''; $('#sh-pw').value=''; }
+$('#sh-go').addEventListener('click',async()=>{
+  const st=$('#sh-st'); st.className='status';
+  const pw=$('#sh-pw').value;
+  if(!CL||RO) return;
+  if(pw.length<8){ st.className='status err'; st.textContent='密碼至少 8 個字元。'; return; }
+  if(!window.crypto||!crypto.subtle){ st.className='status err'; st.textContent='這個瀏覽器不支援加密功能。'; return; }
+  if(CL.policies.length===0){ st.className='status err'; st.textContent='這位客戶還沒有保單，沒有內容可以分享。'; return; }
+  st.innerHTML='<span class="spin"></span>加密中…';
+  try{
+    const mask=$('#sh-mask').checked;
+    const payload={v:1,name:CL.name,assume:CL.assume,sharedAt:Date.now(),
+      policies:CL.policies.map(p=>Object.assign({},p,{no:mask?maskNo(p.no):p.no}))};
+    const code=await encryptObj(payload,pw);
+    $('#sh-code').value=code; $('#sh-out').hidden=false;
+    $('#sh-msg').textContent=
+      (CL.name?CL.name+' 您好，':'您好，')+'這是您的保單健檢報告。\n\n'+
+      '1. 開啟保單健檢，進入「客戶檢視」畫面（網址後面加 #view）\n'+
+      '2. 貼上下面的分享碼，或選擇我傳給您的檔案\n'+
+      '3. 輸入我另外告訴您的密碼\n\n'+code;
+    st.textContent='已產生。分享碼只有搭配密碼才能開啟。';
+  }catch(e){ st.className='status err'; st.textContent='加密失敗，請再試一次。'; }
+});
+async function copyText(text,st,okMsg){
+  try{ await navigator.clipboard.writeText(text); st.className='status'; st.textContent=okMsg; }
+  catch(e){ st.className='status err'; st.textContent='無法自動複製，請手動選取文字。'; }
+}
+$('#sh-copy').addEventListener('click',()=>copyText($('#sh-code').value,$('#sh-st'),'已複製分享碼。'));
+$('#sh-copymsg').addEventListener('click',()=>copyText($('#sh-msg').textContent,$('#sh-st'),'已複製說明。'));
+$('#sh-save').addEventListener('click',async()=>{
+  const st=$('#sh-st');
+  try{ await saveFile('保單健檢-'+(CL.name||'客戶')+'.txt',$('#sh-code').value); st.className='status'; st.textContent='已儲存檔案。'; }
+  catch(e){ st.className='status err'; st.textContent='無法儲存檔案，請改用複製。'; }
+});
+
+/* ---- client side: unlock ---- */
+$('#lk-file').addEventListener('change',async e=>{ const f=e.target.files[0]; if(f){ try{ $('#lk-code').value=(await f.text()).trim(); }catch(err){} } });
+$('#lk-go').addEventListener('click',async()=>{
+  const st=$('#lk-st'); st.className='status';
+  const code=$('#lk-code').value, pw=$('#lk-pw').value;
+  if(!code.trim()||!pw){ st.className='status err'; st.textContent='請貼上分享碼並輸入密碼。'; return; }
+  st.innerHTML='<span class="spin"></span>解密中…';
+  try{
+    const o=await decryptCode(code,pw);
+    if(!o||!Array.isArray(o.policies)||!o.assume) throw new Error('format');
+    const c={id:'shared',name:o.name||'',assume:o.assume,policies:o.policies.map(p=>Object.assign({cov:{},riders:[]},p))};
+    $('#lk-pw').value=''; $('#lk-code').value='';
+    openClient(c,true);
+  }catch(e){
+    st.className='status err';
+    st.textContent=(e&&e.message==='format')?'分享碼不完整，請重新貼上。':'密碼不正確，或分享碼不完整。';
+  }
+});
+
+$('#go-view').addEventListener('click',()=>{ location.hash='#view'; });
+$('#lk-home').addEventListener('click',()=>{ history.replaceState(null,'',location.pathname+location.search); showSection('v-home'); renderHome(); });
+/* ================= boot ================= */
+async function boot(){
+  if(location.hash==='#view'){ showSection('v-lock'); return; }
+  showSection('v-home');
+  $('#where').textContent='載入中…';
+  await Store.init(()=>{
+    if(!$('#v-home').hidden) renderHome();
+    else if(CL&&!RO){
+      const fresh=Store.clients.find(x=>x.id===CL.id);
+      if(fresh&&fresh!==CL&&(fresh.updated||0)>(CL.updated||0)){ CL=fresh; renderPolicies(CL); updateWs(); }
+    }
+  });
+  renderHome();
+}
+window.addEventListener('hashchange',()=>{ if(location.hash==='#view'&&!RO){ CL=null; showSection('v-lock'); } else if(location.hash!=='#view'&&$('#v-lock').hidden===false){ goHome(); } });
+boot();
+</script>
+
+</body>
+</html>
