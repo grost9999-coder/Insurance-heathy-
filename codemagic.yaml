@@ -1,92 +1,43 @@
 workflows:
-  ios-build-check:
-    name: ClearPocket TestFlight
-    instance_type: mac_mini_m2
-    max_build_duration: 30
-
+  ios-workflow:
+    name: iOS 保單健檢
+    max_build_duration: 60
+    instance_type: mac_mini_m1
     integrations:
       app_store_connect: Codemagic-ClearPocket
-
     environment:
       xcode: latest
       node: 20
       cocoapods: default
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: com.grost9999.clearpocket
-
+        bundle_identifier: com.hanben.policycheckup
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
     scripts:
       - name: Install dependencies
         script: |
-          set -e
-          cd "$CM_BUILD_DIR"
-          node -v
-          npm -v
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
-
-      - name: Build web app
+          npm install
+      - name: Add and sync iOS
         script: |
-          set -e
-          cd "$CM_BUILD_DIR"
-          if grep -q '"build"' package.json; then
-            npm run build
-          else
-            echo "no build script, skip"
-          fi
-
-      - name: 新增並同步 iOS
-        script: |
-          set -e
-          cd "$CM_BUILD_DIR"
-          if [ ! -f package.json ]; then
-            echo "no package.json, skip Capacitor sync"
-            exit 0
-          fi
-          if ! grep -q "@capacitor" package.json; then
-            echo "not a Capacitor project, skip Capacitor sync"
-            exit 0
-          fi
-          if [ ! -x ./node_modules/.bin/cap ]; then
-            echo "cap not found in node_modules, installing @capacitor/cli"
-            npm install -D @capacitor/cli@latest
-          fi
-          if [ ! -d ios ]; then
-            ./node_modules/.bin/cap add ios
-          else
-            echo "ios folder already exists, skip add"
-          fi
+          ./node_modules/.bin/cap add ios || true
           ./node_modules/.bin/cap sync ios
-
-      - name: Install pods
+          python3 -c "import pathlib, re; p=pathlib.Path('ios/App/App.xcodeproj/project.pbxproj'); t=p.read_text(); t=re.sub(r'DEVELOPMENT_TEAM = [^;]+;', 'DEVELOPMENT_TEAM = 5PF59948NJ;', t) if 'DEVELOPMENT_TEAM' in t else t.replace('CODE_SIGN_STYLE = Automatic;', 'CODE_SIGN_STYLE = Manual;\\n\\t\\t\\t\\tDEVELOPMENT_TEAM = 5PF59948NJ;'); p.write_text(t); print('team patched')"
+      - name: Set up signing
         script: |
-          set -e
-          cd "$CM_BUILD_DIR/ios/App"
-          pod install
-
-      - name: Configure signing
-        script: |
-          set -e
-          cd "$CM_BUILD_DIR/ios/App"
           xcode-project use-profiles
-
-      - name: Build signed IPA
+      - name: Build ipa
         script: |
-          set -e
-          cd "$CM_BUILD_DIR/ios/App"
           xcode-project build-ipa \
-            --project App.xcodeproj \
-            --scheme App
-
+            --workspace "ios/App/App.xcworkspace" \
+            --scheme "App"
     artifacts:
-      - ios/App/build/ios/ipa/*.ipa
-      - /tmp/xcodebuild_logs/*.log
-
+      - build/ios/ipa/*.ipa
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: false
-        submit_to_app_store: false
+        submit_to_testflight: true
