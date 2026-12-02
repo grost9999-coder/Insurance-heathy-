@@ -29,6 +29,10 @@ workflows:
           python3 -c "import pathlib, re; p=pathlib.Path('ios/App/App.xcodeproj/project.pbxproj'); t=p.read_text(); t=re.sub(r'DEVELOPMENT_TEAM = [^;]+;', 'DEVELOPMENT_TEAM = 5PF59948NJ;', t) if 'DEVELOPMENT_TEAM' in t else t.replace('CODE_SIGN_STYLE = Automatic;', 'CODE_SIGN_STYLE = Manual;\\n\\t\\t\\t\\tDEVELOPMENT_TEAM = 5PF59948NJ;'); p.write_text(t); print('team patched')"
       - name: Set up signing
         script: |
+          echo "=== certificates ==="
+          security find-identity -v -p codesigning || true
+          echo "=== profiles ==="
+          ls -l ~/Library/MobileDevice/Provisioning\ Profiles/ || true
           xcode-project use-profiles
       - name: Build ipa
         script: |
