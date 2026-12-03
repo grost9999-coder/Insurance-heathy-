@@ -945,18 +945,18 @@ const OCR_FIELDS=[['death','一般身故'],['accDeath','意外身故'],['hospDai
 function moneyValue(s){ const x=String(s).replace(/[,，\s元NT$]/g,''); const m=x.match(/(\d+(?:\.\d+)?)(萬|千)?/); if(!m)return null; return Math.round(Number(m[1])*(m[2]==='萬'?10000:m[2]==='千'?1000:1)); }
 function parsePolicyText(text){
   const t=text.replace(/\r/g,'\n').replace(/[：]/g,':');
-  const first=(re)=>{const m=t.match(re);return m?m[1].trim():''};
-  const insurer=first(/(?:保險公司|承保公司|公司名稱)\s*[:：]?\s*([^\n]{2,24})/i);
-  const no=first(/(?:保單號碼|保單編號|契約號碼|保單號)\s*[:：]?\s*([A-Z0-9-]{4,24})/i);
-  const product=first(/(?:商品名稱|險種名稱|保險名稱|主約)\s*[:：]?\s*([^\n]{2,35})/i);
-  const premRaw=first(/(?:年繳保費|保險費|保費)\s*[:：]?\s*(?:NT\$|NTD)?\s*([\d,，.]+\s*(?:萬|千)?)/i);
+  const field=(labels,max=70)=>{const m=t.match(new RegExp('(?:^|\\n)\\s*(?:'+labels+')\\s*[:：]?\\s*([^\\n]{2,'+max+'})','i'));return m?m[1].trim():''};
+  const insurer=field('保險公司|承保公司|公司名稱',36);
+  const no=field('保單號碼|保單編號|契約號碼|保單號',24).match(/[A-Z0-9-]{4,24}/i)?.[0]||'';
+  const product=field('商品名稱|險種名稱|保險名稱|主約|主契約|附約|附加條款',70);
+  const premRaw=field('年繳保費|保險費|保費',30).match(/(?:NT\$|NTD)?\s*([\d,，.]+\s*(?:萬|千)?)/i)?.[1]||'';
   const freq=/月繳/.test(t)?'月繳':/季繳/.test(t)?'季繳':/半年繳/.test(t)?'半年繳':'年繳';
   const cat=classifyRider(product||t,'med');
   const cov={};
   const aliases={death:['一般身故','身故保險金','死亡保險金','壽險保額'],accDeath:['意外身故','意外死亡'],hospDaily:['住院日額','住院每日','每日住院'],roomDiff:['病房費差額','病房費用'],medExp:['醫療雜費','住院雜費','實支實付'],surgery:['手術給付','手術保險金'],major:['重大疾病','重大傷病'],cancerLump:['癌症一次金','初次罹癌'],cancerTx:['癌症住院日額','化療給付'],disIncome:['失能月給付','每月失能'],ltc:['長照一次金','長期照顧一次金'],accMed:['意外醫療','傷害醫療'],accHosp:['意外住院日額']};
   for(const [key,labels] of Object.entries(aliases)){ for(const label of labels){ const re=new RegExp(label+'[^\\n\\d]{0,18}([\\d,，]+(?:\\.\\d+)?\\s*(?:萬|千)?)(?![\\d])','i'); const m=t.match(re); if(m){const v=moneyValue(m[1]);if(v!=null){cov[key]=[v];break;}} } }
   // Generic numeric amounts are not assigned to a coverage category without a matching label.
-  return {insurer,no,name:product||first(/([^\n]{2,30}(?:保險|終身|定期|醫療|傷害)[^\n]{0,14})/),prem:moneyValue(premRaw)||0,freq,cat,cov};
+  return {insurer,no,name:product,prem:moneyValue(premRaw)||0,freq,cat,cov};
 }
 function classifyRider(text,fallback='med'){
   const t=String(text||'');
@@ -967,23 +967,22 @@ function classifyRider(text,fallback='med'){
 }
 function detectRiders(text,parsed){
   const candidates=[];
+  const reject=/股份有限公司|有限公司|保險公司|承保公司|公司名稱|保單|契約條款|不分紅|紅利|分配|保險金|保險費|繳費|投保|受益人|要保人|被保險人|注意事項|給付|地址|電話|條款|批註|保障內容|保額|限額/;
+  const productCue=/壽險|醫療|住院|實支|意外|傷害|癌症|防癌|重大疾病|重大傷病|手術|失能|長照|照護|年金|終身|定期/;
+  const looksLikeProduct=(name,explicit=false)=>name.length>=4&&name.length<=64&&!reject.test(name)&&!/[，,。；;、]/.test(name)&&!/^(?:本|為|若|如|凡|且|並|依|其中|因|被保險人|要保人)/.test(name)&&(explicit||!/[0-9０-９]/.test(name)&&productCue.test(name)&&/(?:保險|壽險|附約|附加條款|年金|險|計畫|方案)$/.test(name));
   const add=(name,cat,main)=>{
     name=String(name||'').replace(/^\s*[：:：-]+\s*/,'').trim().replace(/\s+/g,' ');
-    if(name.length<3||name.length>70) return;
-    if(/保險公司|公司名稱|保單號|契約號|保險費|總保費|繳費方式|保障項目|身故保險金|醫療雜費|手術給付|保額|限額|批註|受益人/.test(name)) return;
+    if(!looksLikeProduct(name,true)) return;
     if(!candidates.some(x=>x.name===name)) candidates.push({name,cat:classifyRider(name,cat),main:!!main});
   };
-  if(parsed.name) add(parsed.name,classifyRider(parsed.name,parsed.cat),/主約|主契約/.test(parsed.name));
   String(text||'').split(/\n+/).forEach(line=>{
     const raw=line.trim();
     if(!raw||/^【圖片/.test(raw)) return;
-    const labeled=raw.match(/(?:商品名稱|險種名稱|保險名稱|主約|主契約|附約|附加條款)\s*[:：]?\s*(.{3,70})/);
-    let name=labeled?labeled[1].trim():raw;
-    const explicit=/(?:主約|主契約|附約|附加條款)/.test(raw);
-    const recognizable=/(?:住院醫療|實支實付|定期壽險|終身壽險|傷害保險|意外傷害|癌症.{0,8}保險|重大傷病|長期照護|長照.{0,8}保險|失能.{0,8}保險)/.test(raw);
-    if(explicit||recognizable) add(name,classifyRider(name,parsed.cat),/(?:主約|主契約)/.test(raw));
+    const labeled=raw.match(/^\s*(商品名稱|險種名稱|保險名稱|主約|主契約|附約|附加條款)\s*[:：]?\s*(.{3,70})\s*$/);
+    const name=(labeled?labeled[2]:raw).replace(/[\s，,。；;]+$/,'').trim();
+    if(looksLikeProduct(name,!!labeled)) add(name,classifyRider(name,parsed.cat),!!(labeled&&/主約|主契約/.test(labeled[1])));
   });
-  if(!candidates.length) add(parsed.name||'OCR 匯入保單（請補商品名稱）',parsed.cat,true);
+  if(!candidates.length) return [];
   if(!candidates.some(x=>x.main)) candidates[0].main=true;
   const mainIndex=candidates.findIndex(x=>x.main);
   return candidates.map((x,i)=>Object.assign({},x,{prem:i===mainIndex?parsed.prem:0}));
@@ -1017,7 +1016,7 @@ function showOcrDraft(text){
   ocrDraft=parsePolicyText(text); ocrDraft.riders=detectRiders(text,ocrDraft); $('#ocr-insurer').value=ocrDraft.insurer; $('#ocr-no').value=ocrDraft.no; $('#ocr-name').value=ocrDraft.name; $('#ocr-prem').value=ocrDraft.prem; $('#ocr-freq').value=ocrDraft.freq; $('#ocr-cat').value=ocrDraft.cat;
   $('#ocr-text').value=text;
   const catOpts=[['med','醫療'],['acc','意外'],['life','壽險與儲蓄']];
-  $('#ocr-riders').innerHTML=ocrDraft.riders.map((r,i)=>'<div class="ocr-rider-row"><label class="field">險種名稱<input type="text" data-ocr-rider-name value="'+esc(r.name)+'"></label><label class="field">自動分類<select data-ocr-rider-cat>'+catOpts.map(([k,n])=>'<option value="'+k+'"'+(r.cat===k?' selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="ocr-main"><input type="radio" name="ocr-main-rider" data-ocr-rider-main'+(r.main?' checked':'')+'>主約</label></div>').join('');
+  $('#ocr-riders').innerHTML=ocrDraft.riders.length?ocrDraft.riders.map((r,i)=>'<div class="ocr-rider-row"><label class="field">險種名稱<input type="text" data-ocr-rider-name value="'+esc(r.name)+'"></label><label class="field">自動分類<select data-ocr-rider-cat>'+catOpts.map(([k,n])=>'<option value="'+k+'"'+(r.cat===k?' selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="ocr-main"><input type="radio" name="ocr-main-rider" data-ocr-rider-main'+(r.main?' checked':'')+'>主約</label></div>').join(''):'<p class="note">未能可靠辨識險種名稱。請在上方手動填入正確商品名稱與分類；不會把保險公司或條款文字自動當作險種。</p>';
   $('#ocr-covs').innerHTML=OCR_FIELDS.map(([k,n])=>'<label class="field" style="margin-top:8px">'+n+'（元）<input type="number" min="0" inputmode="numeric" data-ocr-cov="'+k+'" value="'+((ocrDraft.cov[k]||[])[0]||'')+'"></label>').join('');
   $('#ocr-preview').hidden=false;
 }
