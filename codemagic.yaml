@@ -26,7 +26,17 @@ workflows:
         script: |
           ./node_modules/.bin/cap add ios || true
           ./node_modules/.bin/cap sync ios
-          python3 -c "import pathlib, re; p=pathlib.Path('ios/App/App.xcodeproj/project.pbxproj'); t=p.read_text(); t=re.sub(r'DEVELOPMENT_TEAM = [^;]+;', 'DEVELOPMENT_TEAM = 5PF59948NJ;', t) if 'DEVELOPMENT_TEAM' in t else t.replace('CODE_SIGN_STYLE = Automatic;', 'CODE_SIGN_STYLE = Manual;\\n\\t\\t\\t\\tDEVELOPMENT_TEAM = 5PF59948NJ;'); p.write_text(t); print('team patched')"
+          python3 << 'PY'
+          import pathlib, re
+          p = pathlib.Path('ios/App/App.xcodeproj/project.pbxproj')
+          t = p.read_text()
+          if 'DEVELOPMENT_TEAM' in t:
+              t = re.sub(r'DEVELOPMENT_TEAM = [^;]+;', 'DEVELOPMENT_TEAM = 5PF59948NJ;', t)
+          else:
+              t = t.replace('CODE_SIGN_STYLE = Automatic;', 'CODE_SIGN_STYLE = Manual;\n\t\t\t\tDEVELOPMENT_TEAM = 5PF59948NJ;')
+          p.write_text(t)
+          print('team patched ok')
+          PY
       - name: Set up signing
         script: |
           echo "=== certificates ==="
@@ -36,11 +46,18 @@ workflows:
           xcode-project use-profiles
       - name: Build ipa
         script: |
-          xcode-project build-ipa \
-            --workspace "ios/App/App.xcworkspace" \
-            --scheme "App"
+          set -o pipefail
+          xcode-project build-ipa --workspace "ios/App/App.xcworkspace" --scheme "App" 2>&1 | tee /tmp/ipa_build.log; EXIT_CODE=${PIPESTATUS[0]}
+          echo "=== ERRORS FROM XCODEBUILD LOGS ==="
+          ls -l /tmp/xcodebuild_logs/ || true
+          for f in /tmp/xcodebuild_logs/*.log; do echo "--- $f ---"; grep -i "error:" "$f" | head -n 100 || true; done
+          echo "=== ERRORS FROM BUILD LOG ==="
+          grep -i "error:" /tmp/ipa_build.log | head -n 80 || true
+          exit $EXIT_CODE
     artifacts:
       - build/ios/ipa/*.ipa
+      - /tmp/ipa_build.log
+      - /tmp/xcodebuild_logs/*.log
     publishing:
       app_store_connect:
         auth: integration
