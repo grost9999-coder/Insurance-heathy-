@@ -8,3 +8,4 @@ test('separate documents retain their identity',()=>{assert.equal(OCR.pages('【
 test('unknown values stay null and premiums reconcile',()=>{const p=OCR.parse('保單號碼 N123456789\n商品名稱 測試住院醫療保險');assert.equal(p.prem,null);assert.equal(p.riders[0].prem,null);assert.equal(OCR.amount('1.5萬'),15000);const bad=OCR.parse(cover.replace('23,000','24,000'));assert.match(bad.warnings.join(''),/不一致/);});
 
 test('OCR candidate selection rewards usable policy fields over unrelated text',()=>{assert.ok(OCR.quality(cover)>OCR.quality('南山人壽\n本保單請詳閱契約條款'));assert.ok(OCR.quality(endorsement)>OCR.quality('客戶服務電話'));});
+test('wrapped numeric table cells stay with their product',()=>{const d=OCR.parse('保單號碼 N123456789\n南山人壽手術醫療終身保險\n600\n7,758\n20\n南山人壽住院醫療保險附約\n計劃 15\n5,826\n24');assert.equal(d.riders.length,2);assert.equal(d.riders[0].prem,7758);assert.equal(d.riders[1].prem,5826);assert.equal(d.riders[1].term,'24年');});

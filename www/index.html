@@ -417,6 +417,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
 </div>
 
 <script src="vendor/capacitor.js"></script>
+<script src="ocr-image.js"></script>
 <script src="policy-ocr.js"></script>
 <script>
 'use strict';
@@ -984,6 +985,7 @@ async function prepareOcrImage(file,mode='gray'){
     const ctx=canvas.getContext('2d',{willReadFrequently:true}); ctx.fillStyle='#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
     ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
     const image=ctx.getImageData(0,0,canvas.width,canvas.height), px=image.data;
+    if(mode==='adaptive')OCRImage.normalize(px,canvas.width,canvas.height);
     const hist=mode==='binary'?new Uint32Array(256):null;
     for(let i=0;i<px.length;i+=4){ const gray=.299*px[i]+.587*px[i+1]+.114*px[i+2]; const contrast=Math.round(Math.max(0,Math.min(255,(gray-128)*1.18+128))); px[i]=px[i+1]=px[i+2]=contrast; if(hist)hist[contrast]++; }
     if(hist){
@@ -993,6 +995,10 @@ async function prepareOcrImage(file,mode='gray'){
       for(let i=0;i<px.length;i+=4){const v=px[i]<=threshold?0:255;px[i]=px[i+1]=px[i+2]=v;}
     }
     ctx.putImageData(image,0,0);
+    if(mode==='adaptive'){
+      const angle=OCRImage.skew(px,canvas.width,canvas.height);
+      if(angle){const copy=document.createElement('canvas');copy.width=canvas.width;copy.height=canvas.height;copy.getContext('2d').drawImage(canvas,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(angle*Math.PI/180);ctx.drawImage(copy,-canvas.width/2,-canvas.height/2);ctx.restore();}
+    }
     return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('圖片前處理失敗。')),'image/png'));
   }finally{bitmap.close();}
 }
@@ -1006,7 +1012,11 @@ async function recognizePage(worker,file,onStage=()=>{}){
   onStage(0,.65);
   await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1',user_defined_dpi:'300'});
   let best=await worker.recognize(enhanced);
-  if(confidence(best)>=88&&textLength(best)>=24&&PolicyOCR.quality(best.data.text)>=4) return best;
+  if(confidence(best)>=88&&textLength(best)>=24&&PolicyOCR.quality(best.data.text)>=8) return best;
+  // Compare a shadow-normalized, deskewed image even when confidence is high but fields are missing.
+  if(confidence(best)<88||PolicyOCR.quality(best.data.text)<6){
+    try{onStage(.5,.15);const adaptive=await prepareOcrImage(file,'adaptive');await worker.setParameters({tessedit_pageseg_mode:'6'});const retry=await worker.recognize(adaptive);if(better(retry,best))best=retry;}catch(e){}
+  }
   // Low-confidence pages get another pass after global Otsu binarization.
   if(confidence(best)<80||textLength(best)<24){
     let binary=file; try{binary=await prepareOcrImage(file,'binary');}catch(e){}
@@ -1015,10 +1025,10 @@ async function recognizePage(worker,file,onStage=()=>{}){
     }
   }
   // Compare automatic block layout and sparse-text layout on the unmodified page.
-  if(confidence(best)<88||textLength(best)<24){
+  if(confidence(best)<88||textLength(best)<24||PolicyOCR.quality(best.data.text)<6){
     try{onStage(.80,.12);await worker.setParameters({tessedit_pageseg_mode:'3',preserve_interword_spaces:'1'});const retry=await worker.recognize(file);if(better(retry,best))best=retry;}catch(e){}
   }
-  if(confidence(best)<88||textLength(best)<24){
+  if(confidence(best)<88||textLength(best)<24||PolicyOCR.quality(best.data.text)<6){
     try{onStage(.92,.08);await worker.setParameters({tessedit_pageseg_mode:'11',preserve_interword_spaces:'1'});const retry=await worker.recognize(file);if(better(retry,best))best=retry;}catch(e){}
   }
   return best;
@@ -1071,7 +1081,17 @@ $('#ocr-go').addEventListener('click',async()=>{
       progressState.page=i;st.textContent='辨識第 '+(i+1)+' / '+pages.length+' 張…';
       try{
         let data;
-        if(native){const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('圖片讀取失敗。'));reader.readAsDataURL(pages[i]);});data=await window.Capacitor.registerPlugin('PolicyVision').recognize({base64});}
+        if(native){const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('圖片讀取失敗。'));reader.readAsDataURL(pages[i]);});data=await window.Capacitor.registerPlugin('PolicyVision').recognize({base64});
+          if(data.text?.trim()&&(Number(data.confidence)<80||!PolicyOCR.parse(data.text).no)){
+            try{
+              const adaptive=await prepareOcrImage(pages[i],'adaptive');
+              const improvedBase64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(adaptive);});
+              const retry=await window.Capacitor.registerPlugin('PolicyVision').recognize({base64:improvedBase64});
+              const rank=d=>Number(d.confidence||0)+PolicyOCR.quality(d.text||'')*5;
+              if(retry.text?.trim()&&rank(retry)>rank(data))data=retry;
+            }catch(e){/* Keep the successful original recognition if preprocessing fails. */}
+          }
+        }
         else{const r=await recognizePage(worker,pages[i],(base,weight)=>{progressState.base=base;progressState.weight=weight;});data=r.data;}
         if(!String(data.text||'').trim())throw new Error('沒有讀到文字');
         const confidence=Math.round(data.confidence||0);confidences.push(confidence);parts.push('【圖片 '+(i+1)+'｜辨識信心 '+confidence+'%】\n'+data.text);

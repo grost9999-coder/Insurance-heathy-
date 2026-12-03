@@ -1,0 +1,5 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),{normalize,skew}=require('../www/ocr-image');
+function page(w,h){const p=new Uint8ClampedArray(w*h*4);for(let i=0;i<w*h;i++){p[i*4]=p[i*4+1]=p[i*4+2]=230;p[i*4+3]=255;}return p;}
+test('normalization removes uneven background while retaining dark text',()=>{const w=200,h=100,p=page(w,h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const j=(y*w+x)*4,v=x<100?110:220;p[j]=p[j+1]=p[j+2]=(y>=45&&y<50&&x%20<10)?v*.2:v;}normalize(p,w,h);assert.ok(Math.abs(p[(20*w+30)*4]-p[(20*w+170)*4])<10);assert.ok(p[(46*w+22)*4]<100);assert.equal(p[3],255);});
+test('blank and horizontal pages are not rotated',()=>{assert.equal(skew(page(200,200),200,200),0);const p=page(400,400);for(let y=50;y<350;y+=40)for(let x=30;x<370;x++)p[(y*400+x)*4]=0;assert.equal(skew(p,400,400),0);});
+test('tilted text projection estimates correcting rotation',()=>{const w=400,h=400,p=page(w,h);for(let line=50;line<330;line+=35)for(let x=30;x<370;x++){const y=Math.round(line+x*Math.tan(3*Math.PI/180));p[(y*w+x)*4]=0;}assert.ok(Math.abs(skew(p,w,h)+3)<=.5);});

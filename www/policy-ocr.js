@@ -28,20 +28,24 @@
     draft.start=date(field('保單生效日|生效日期|契約始期'));
     if(!draft.start){const m=t.match(/民國\s*\d{2,3}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日\s*契約始期/);if(m)draft.start=date(m[0]);}
     const explicit=field('商品名稱|險種名稱|主契約|主約').replace(/\s+民國.*$/,'').trim();
-    const reject=/不分紅|分配|給付|注意|本附約|股份|繳費|保險金|保險費|條款/;
+    const reject=/本契約|當期|保費請|應於|收據|不分紅|分配|給付|注意|本附約|股份|繳費|保險金|保險費|條款/;
     const add=(name,tail,main)=>{
       name=name.replace(/\s/g,'').replace(/^[主附][:約]*/,'');
       if(name.length<5||name.length>65||reject.test(name)||!/保險|壽險|附約|年金/.test(name))return;
       const previous=draft.riders.find(r=>key(r.name)===key(name));
       const values=(tail||'').match(/\d[\d,]*(?:\.\d+)?(?:萬|千)?/g)||[];
       const r={name,cat:category(name),main:main?1:0,prem:null,term:'',code:'',amt:''};
-      if(values.length>=2){r.amt=(/計[劃畫]/.test(tail)?'計劃 ':'')+values[0];r.prem=amount(values[1]);if(values[2]&&+values[2]<=100)r.term=values[2]+'年';}
+      if(values.length>=2&&!/\d[,，]\d{1,2}(?!\d)/.test(tail)){r.amt=(/計[劃畫]/.test(tail)?'計劃 ':'')+values[0];r.prem=amount(values[1]);if(values[2]&&+values[2]<=100)r.term=values[2]+'年';}
       if(previous){for(const f of ['prem','amt','term'])if((previous[f]===null||previous[f]==='')&&r[f]!=null)previous[f]=r[f];}else draft.riders.push(r);
     };
     for(let i=0;i<lines.length;i++){
       let line=lines[i];if(reject.test(line))continue;
       // Table rows may wrap after the product name. Only consume a following numeric row.
-      if(/(?:保險|附約|壽險)\s*$/.test(line)&&/^\d|^計[劃畫]/.test(lines[i+1]||''))line+=' '+lines[i+1];
+      if(/(?:保險|附約|壽險)\s*$/.test(line)){
+        // OCR often emits each numeric table cell on its own line.
+        let j=i+1,count=0;
+        while(j<lines.length&&count<3&&/^(?:計[劃畫]\s*)?\d[\d,，.萬千元年\s]*$/.test(lines[j])){line+=' '+lines[j];j++;count++;}
+      }
       const m=line.match(/(?:商品名稱|險種名稱|主契約|主約)?\s*:?\s*((?:[\u3400-\u9fff]+人壽)?[\u3400-\u9fff\s\d()（）-]{3,65}?(?:保險附約|保險|壽險|附約|年金))(.*)$/);
       if(m)add(m[1],m[2],/主約|主契約/.test(line));
     }

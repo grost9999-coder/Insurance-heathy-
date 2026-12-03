@@ -49,3 +49,6 @@ npx cap open ios        # 在 Xcode 設定 Team、Bundle ID，然後 Archive 上
 驗證：`npm ci && npm test`。測試涵蓋解析、主附約保費、號碼去重、批註合併、瀏覽器與原生橋接流程、失敗頁面及本機儲存。`npx cap sync ios` 應列出 `policy-vision@1.0.0` 並產生 `PolicyVisionPlugin` 註冊；Swift 編譯及實機辨識需於 macOS／Xcode 與 iPhone 驗證。Codemagic 會在建置前執行測試。
 
 `www/vendor/capacitor.js` 為 Capacitor Core 6.2.4 的官方瀏覽器版本，附 MIT 授權，用於獨立 HTML 與原生外掛連接。
+
+### 照片品質補強
+`www/ocr-image.js` 在本機均衡局部亮度，減少陰影對字體的干擾；以文字水平投影估計 ±5 度內傾斜，只在改善程度足夠時旋轉。網頁 OCR 會比較原圖、灰階、陰影校正和二值化結果；iPhone 原生辨識在低信心或未讀到號碼時也會嘗試校正圖，保留較佳結果。彎曲頁面與透視變形仍需核對或重拍。跨行的數字欄位可回接到同一個險種，保額／保費／年期保持分開。
