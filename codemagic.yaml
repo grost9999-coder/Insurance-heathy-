@@ -62,6 +62,23 @@ workflows:
                   pathlib.Path(f).write_text(new)
                   print(f're-patched after pod install: {f}')
           PY
+          python3 << 'PY'
+          import pathlib, re, glob, time
+          build_num = time.strftime('%Y%m%d%H%M%S')
+          print(f'new build number: {build_num}')
+          for f in glob.glob('ios/App/**/*.pbxproj', recursive=True):
+              txt = pathlib.Path(f).read_text()
+              new_txt = re.sub(r'CURRENT_PROJECT_VERSION = [^;]+;', f'CURRENT_PROJECT_VERSION = {build_num};', txt)
+              if new_txt != txt:
+                  pathlib.Path(f).write_text(new_txt)
+                  print(f'bumped CURRENT_PROJECT_VERSION: {f} -> {build_num}')
+          for f in glob.glob('ios/App/**/Info.plist', recursive=True):
+              txt = pathlib.Path(f).read_text()
+              new_txt = re.sub(r'(<key>CFBundleVersion</key>\s*<string>)[^<]+(</string>)', lambda m: m.group(1) + build_num + m.group(2), txt)
+              if new_txt != txt:
+                  pathlib.Path(f).write_text(new_txt)
+                  print(f'bumped CFBundleVersion: {f} -> {build_num}')
+          PY
       - name: Set up signing
         script: |
           echo "=== certificates ==="
