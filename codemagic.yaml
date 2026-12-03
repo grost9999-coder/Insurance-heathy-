@@ -2,7 +2,7 @@ workflows:
   ios-workflow:
     name: iOS 保單健檢
     max_build_duration: 60
-    instance_type: mac_mini_m1
+    instance_type: mac_mini_m2
     integrations:
       app_store_connect: Codemagic-ClearPocket
     environment:
@@ -28,7 +28,6 @@ workflows:
           ./node_modules/.bin/cap sync ios
           python3 << 'PY'
           import pathlib, re, glob
-          # 1. Team ID
           p = pathlib.Path('ios/App/App.xcodeproj/project.pbxproj')
           if p.exists():
               t = p.read_text()
@@ -38,14 +37,12 @@ workflows:
                   t = t.replace('CODE_SIGN_STYLE = Automatic;', 'CODE_SIGN_STYLE = Manual;\n\t\t\t\tDEVELOPMENT_TEAM = 5PF59948NJ;')
               p.write_text(t)
               print('team patched')
-          # 2. Deployment target 13.0 -> 15.0, App + Pods
           for f in glob.glob('ios/App/**/*.pbxproj', recursive=True):
               txt = pathlib.Path(f).read_text()
               new = re.sub(r'IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;', 'IPHONEOS_DEPLOYMENT_TARGET = 15.0;', txt)
               if new != txt:
                   pathlib.Path(f).write_text(new)
                   print(f'patched deployment target: {f}')
-          # 3. Podfile platform
           podfile = pathlib.Path('ios/App/Podfile')
           if podfile.exists():
               txt = podfile.read_text()
