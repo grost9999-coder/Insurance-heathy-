@@ -1,0 +1,6 @@
+{
+  "name": "policy-vision", "version": "1.0.0", "description": "On-device insurance document text recognition",
+  "main": "index.js", "license": "MIT",
+  "capacitor": { "ios": { "src": "ios" } },
+  "peerDependencies": { "@capacitor/core": "^6.0.0" }
+}

@@ -1,6 +1,6 @@
 # 保單健檢（獨立版）
 
-單一檔案 `www/index.html`，不依賴 Claude；客戶與保單資料可離線使用。OCR 首次使用需網路載入辨識程式及繁體中文/英文語言模型。
+前端入口為 `www/index.html`，連同 `www/policy-ocr.js` 與 `www/vendor/` 一起發布；客戶與保單資料可離線使用。iPhone 優先使用系統本機辨識；網頁 OCR 首次使用需網路載入引擎與語言模型。
 
 - 客戶與保單資料存在這個裝置的 localStorage，所有編輯會自動儲存
 - 客戶、保單、險種、保障金額、備註、逐年身故保障都可新增、編輯、刪除
@@ -20,9 +20,8 @@
 
 ```bash
 cd policy-checkup-app
-npm init -y
-npm i @capacitor/core @capacitor/cli @capacitor/ios
-npx cap init "保單健檢" com.yourname.policycheckup --web-dir=www
+npm ci
+npm test
 npx cap add ios
 npx cap sync ios
 npx cap open ios        # 在 Xcode 設定 Team、Bundle ID，然後 Archive 上傳
@@ -36,3 +35,17 @@ npx cap open ios        # 在 Xcode 設定 Team、Bundle ID，然後 Archive 上
 3. **個資**：客戶保單屬個人資料。上架時隱私權說明要寫明資料只存在使用者裝置，
    也建議加 App 鎖（Face ID）。
 4. **客戶檢視**：客戶若不安裝 App，可把 `www/` 發布成網頁，客戶開啟網址後加 `#view` 即可。
+
+## 圖片辨識與匯入
+
+- iPhone App 新增 `plugins/policy-vision`：透過 Apple Vision 在裝置本機辨識繁體中文／英文，保留同列的表格欄位、處理照片方向。系統不支援繁體辨識時回到網頁 OCR。新版 App 需要重新建置安裝，僅更新網頁不會替舊 App 加入原生外掛。
+- 網頁使用 Tesseract.js 5.1.1，首次需要網路下載引擎及模型。照片有陰影、彎曲、浮水印或小字時仍可能誤讀；辨識結果必須核對，不能保證完全自動正確。
+- 每張照片以一份保單為主，可選多張。依保單號碼分成草稿；同號碼的首頁和批註書合併，逐份核對並匯入目前客戶。被保險人與目前客戶不一致時會提醒確認。
+- 核對畫面可修改公司、號碼、姓名、契約生效日、主附約、每個險種的保額／計劃、保費、繳費年期，也能補上險種或修正原文後重新解析。
+- 表列保額（例如手術保險的單位）和計劃編號不直接換算為理賠金額。未讀到的保費留空；讀到合計時檢查險種加總，避免重複計算。
+- 同一客戶匯入相同號碼只補缺漏與附加批註，保留原有人工修改。批註書沒有對應保單時會要求先匯入首頁；不會建立一張空保障保單，也不會用批註生效日替換契約始期。
+- OCR 原文只在核對階段使用，未整份存入保單；地址與電話不自動帶入保障紀錄。測試使用虛構客戶，照片與真實個資不放入原始碼。
+
+驗證：`npm ci && npm test`。測試涵蓋解析、主附約保費、號碼去重、批註合併、瀏覽器與原生橋接流程、失敗頁面及本機儲存。`npx cap sync ios` 應列出 `policy-vision@1.0.0` 並產生 `PolicyVisionPlugin` 註冊；Swift 編譯及實機辨識需於 macOS／Xcode 與 iPhone 驗證。Codemagic 會在建置前執行測試。
+
+`www/vendor/capacitor.js` 為 Capacitor Core 6.2.4 的官方瀏覽器版本，附 MIT 授權，用於獨立 HTML 與原生外掛連接。

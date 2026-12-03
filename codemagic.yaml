@@ -21,7 +21,8 @@ workflows:
     scripts:
       - name: Install dependencies
         script: |
-          npm install
+          npm ci
+          npm test
       - name: Add and sync iOS
         script: |
           ./node_modules/.bin/cap add ios || true

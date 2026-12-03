@@ -3,8 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "dependencies": {
-    "@capacitor/core": "^6.0.0",
     "@capacitor/cli": "^6.0.0",
-    "@capacitor/ios": "^6.0.0"
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/ios": "^6.0.0",
+    "policy-vision": "file:plugins/policy-vision"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
   }
 }
