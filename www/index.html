@@ -194,6 +194,24 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
 .btn.sm{padding:6px 10px;font-size:13px;align-self:center}
 .refbox{max-height:70vh;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .refbox img{width:100%;height:auto;border:1px solid var(--line);border-radius:6px}
+.gap-chart-list{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.gap-chart-row{padding:0 0 10px;border-bottom:1px solid var(--line)}
+.gap-chart-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 10px}
+.gap-chart-head b{font-size:14px}
+.gap-chart-value{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.gap-chart-track{height:12px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:6px}
+.gap-chart-track i{display:block;height:100%;border-radius:8px}
+@media(max-width:480px){
+  #ref > label.btn{display:flex!important;width:100%;min-height:48px;align-items:center;justify-content:center;text-align:center}
+  #ocr-go{width:100%;min-height:48px}
+  #ref .refbox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:240px}
+  #ref .refbox img{width:100%;height:106px;object-fit:contain;background:var(--bg)}
+  #ocr-preview .addform{grid-template-columns:minmax(0,1fr)}
+  .gap-chart-list{gap:10px}
+  .gap-chart-row{padding-bottom:9px}
+  .gap-chart-head b{font-size:14px}
+  .gap-chart-value{font-size:13px}
+}
 .nrow{display:flex;gap:8px;align-items:center;margin-top:6px}
 .srow{display:grid;grid-template-columns:70px minmax(0,1fr) minmax(0,1fr) auto;gap:6px;align-items:center;margin-top:6px}
 .srow input{padding:6px 8px;font-size:14px}
@@ -289,7 +307,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
       <div id="prem" class="card" style="margin-top:18px"></div>
       <div id="ref" class="card pol">
         <h3>對照圖片</h3>
-        <p class="note" style="margin-top:4px">可一次選取多張保單照片或截圖。圖片會在此裝置的瀏覽器以繁體中文 OCR 辨識；辨識結果只供整理草稿，請核對原始保單後再匯入。圖片與文字不會上傳至本應用的伺服器。</p>
+        <p class="note" style="margin-top:4px">可一次選取多張保單照片或截圖，也可再次選取追加圖片。圖片會在此裝置的瀏覽器以繁體中文 OCR 辨識；辨識結果只供整理草稿，請核對原始保單後再匯入。圖片與文字不會上傳至本應用伺服器。</p>
         <label class="btn" style="display:inline-block;margin-top:8px;cursor:pointer">選擇多張保單圖片<input id="ref-file" type="file" accept="image/*" multiple hidden></label>
         <div id="ref-box" class="refbox"></div>
         <div class="actions"><button id="ocr-go" class="btn primary" type="button">辨識並整理保單</button><button id="ref-clear" class="btn" type="button" hidden>清除圖片</button></div>
@@ -641,18 +659,14 @@ function renderOverview(c,R){
 }
 
 function renderGapChart(R){
-  const rows=R.C.filter(x=>x.tar>0), w=760, left=150, barW=350, rowH=42, top=38, h=top+rows.length*rowH+18;
-  let svg='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="各項保障現有金額與估算目標比較" style="width:100%;height:auto;display:block">';
-  rows.forEach((x,i)=>{
-    const y=top+i*rowH, ratio=Math.max(0,x.cur/x.tar), bw=Math.min(1,ratio)*barW;
-    const color=x.st==='good'?'var(--good)':x.st==='fair'?'var(--warn)':'var(--bad)';
-    svg+='<text x="0" y="'+(y+13)+'" fill="var(--ink)" font-size="13">'+esc(x.n)+'</text>'+
-      '<rect x="'+left+'" y="'+(y+2)+'" width="'+barW+'" height="14" rx="7" fill="var(--line)"/>'+
-      '<rect x="'+left+'" y="'+(y+2)+'" width="'+bw.toFixed(1)+'" height="14" rx="7" fill="'+color+'"/>'+
-      '<text x="'+(left+barW+12)+'" y="'+(y+14)+'" fill="var(--ink)" font-size="12">'+esc(val(x.cur,x.u))+' / '+esc(val(x.tar,x.u))+'（'+Math.round(ratio*100)+'%）</text>';
-  });
-  svg+='</svg>';
-  $('#gap-chart').innerHTML='<h3>保障缺口分析</h3><p class="note" style="margin:2px 0 8px">現有保障與估算目標對照；灰色代表目標範圍，彩色代表已具備保障。估算僅供檢視，實際理賠依保單條款。</p>'+svg;
+  const rows=R.C.filter(x=>x.tar>0);
+  const color=x=>x.st==='good'?'var(--good)':x.st==='fair'?'var(--warn)':'var(--bad)';
+  const list=rows.map(x=>{
+    const ratio=Math.max(0,x.cur/x.tar), width=Math.min(100,ratio*100);
+    return '<div class="gap-chart-row"><div class="gap-chart-head"><b>'+esc(x.n)+'</b><span class="gap-chart-value">現有 '+esc(val(x.cur,x.u))+' / 目標 '+esc(val(x.tar,x.u))+' · '+Math.round(ratio*100)+'%</span></div>'+
+      '<div class="gap-chart-track" role="img" aria-label="'+esc(x.n)+'：現有 '+esc(val(x.cur,x.u))+'，目標 '+esc(val(x.tar,x.u))+'，'+Math.round(ratio*100)+'%"><i style="width:'+width.toFixed(1)+'%;background:'+color(x)+'"></i></div></div>';
+  }).join('');
+  $('#gap-chart').innerHTML='<h3>保障缺口分析</h3><p class="note" style="margin:2px 0 8px">每列顯示現有保障與估算目標；灰色底線代表目標，彩色代表已具備保障。估算僅供檢視，實際理賠依保單條款。</p><div class="gap-chart-list">'+list+'</div>';
 }
 function renderGaps(c,R){
   renderGapChart(R);
@@ -878,9 +892,14 @@ $('#save-now').addEventListener('click',()=>{ if(CL&&!RO) Store.flush(CL); });
 let refUrls=[], refFiles=[], ocrDraft=null;
 function clearRef(){ refUrls.forEach(u=>URL.revokeObjectURL(u)); refUrls=[]; refFiles=[]; const b=$('#ref-box'); if(b) b.innerHTML=''; const c=$('#ref-clear'); if(c) c.hidden=true; }
 $('#ref-file').addEventListener('change',e=>{
-  clearRef(); refFiles=Array.from(e.target.files||[]).filter(f=>f.type.startsWith('image/'));
-  refFiles.forEach(f=>{ const u=URL.createObjectURL(f); refUrls.push(u); const im=document.createElement('img'); im.src=u; im.alt=f.name; $('#ref-box').appendChild(im); });
-  $('#ref-clear').hidden=refUrls.length===0; $('#ocr-preview').hidden=true; $('#ocr-status').textContent=refFiles.length?'已選取 '+refFiles.length+' 張圖片，將逐張辨識並合併整理為同一份保單草稿。':'請選取有效的圖片檔案。';
+  const selected=Array.from(e.target.files||[]).filter(f=>f.type.startsWith('image/'));
+  const key=f=>[f.name,f.size,f.lastModified].join(':');
+  const seen=new Set(refFiles.map(key));
+  const added=selected.filter(f=>!seen.has(key(f)));
+  added.forEach(f=>{refFiles.push(f);const u=URL.createObjectURL(f);refUrls.push(u);const im=document.createElement('img');im.src=u;im.alt=f.name;im.title=f.name;$('#ref-box').appendChild(im);});
+  $('#ref-file').value='';
+  $('#ref-clear').hidden=refUrls.length===0; $('#ocr-preview').hidden=true;
+  $('#ocr-status').textContent=refFiles.length?'目前 '+refFiles.length+' 張圖片（本次新增 '+added.length+' 張），將逐張辨識並合併整理為同一份保單草稿。':'請選取有效的圖片檔案。';
 });
 $('#ref-clear').addEventListener('click',()=>{ clearRef(); $('#ref-file').value=''; $('#ocr-preview').hidden=true; $('#ocr-status').textContent=''; });
 /* ---- local multi-image OCR and policy draft ---- */
@@ -905,7 +924,7 @@ async function prepareOcrImage(file){
   // Preserve the full page; scale to a legible working size and normalize contrast locally.
   const bitmap=await createImageBitmap(file);
   try{
-    const scale=Math.min(2.2,Math.max(1,1800/Math.max(bitmap.width,bitmap.height)));
+    const edge=Math.max(bitmap.width,bitmap.height); const scale=Math.min(2.2,2400/edge,Math.max(1,1800/edge));
     const canvas=document.createElement('canvas'); canvas.width=Math.round(bitmap.width*scale); canvas.height=Math.round(bitmap.height*scale);
     const ctx=canvas.getContext('2d',{willReadFrequently:true}); ctx.fillStyle='#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
     ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
