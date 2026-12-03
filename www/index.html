@@ -289,10 +289,24 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
       <div id="prem" class="card" style="margin-top:18px"></div>
       <div id="ref" class="card pol">
         <h3>對照圖片</h3>
-        <p class="note" style="margin-top:4px">選擇報告截圖，顯示在這裡，讓你一邊看一邊輸入。圖片只在你的畫面顯示，不會上傳，也不會被分析。</p>
-        <input id="ref-file" type="file" accept="image/*" multiple style="margin-top:8px">
+        <p class="note" style="margin-top:4px">可一次選取多張保單照片或截圖。圖片會在此裝置的瀏覽器以繁體中文 OCR 辨識；辨識結果只供整理草稿，請核對原始保單後再匯入。圖片與文字不會上傳至本應用的伺服器。</p>
+        <label class="btn" style="display:inline-block;margin-top:8px;cursor:pointer">選擇多張保單圖片<input id="ref-file" type="file" accept="image/*" multiple hidden></label>
         <div id="ref-box" class="refbox"></div>
-        <div class="actions"><button id="ref-clear" class="btn" type="button" hidden>清除圖片</button></div>
+        <div class="actions"><button id="ocr-go" class="btn primary" type="button">辨識並整理保單</button><button id="ref-clear" class="btn" type="button" hidden>清除圖片</button></div>
+        <p id="ocr-status" class="status" role="status"></p>
+        <div id="ocr-preview" class="pv" hidden>
+          <h3>匯入前請核對（保障金額單位：元）</h3>
+          <p class="note">OCR 可能讀錯金額、險種或欄位。請依保單條款修正；確認後才會加入並重新計算保障。</p>
+          <div class="addform">
+            <label>保險公司<input id="ocr-insurer" type="text"></label><label>保單號碼<input id="ocr-no" type="text"></label>
+            <label>商品名稱<input id="ocr-name" type="text"></label><label>每期保費（元）<input id="ocr-prem" type="number" min="0"></label>
+            <label>繳別<select id="ocr-freq"><option>年繳</option><option>半年繳</option><option>季繳</option><option>月繳</option></select></label>
+            <label>主分類<select id="ocr-cat"><option value="med">醫療</option><option value="acc">意外</option><option value="life">壽險與儲蓄</option></select></label>
+          </div>
+          <div id="ocr-covs"></div>
+          <details style="margin-top:10px"><summary>檢視／修正 OCR 原文</summary><textarea id="ocr-text" rows="8" style="width:100%;margin-top:8px"></textarea></details>
+          <div class="actions"><button id="ocr-import" class="btn primary" type="button">確認匯入並計算保障</button><button id="ocr-cancel" class="btn" type="button">取消</button></div>
+        </div>
       </div>
       <div id="pol-list"></div>
       <details class="card pol" id="addbox">
@@ -846,14 +860,62 @@ $('#del-client').addEventListener('click',e=>{
 
 $('#nt').addEventListener('input',e=>{ if(!CL||RO) return; CL.note=e.target.value; Store.save(CL); });
 $('#save-now').addEventListener('click',()=>{ if(CL&&!RO) Store.flush(CL); });
-let refUrls=[];
-function clearRef(){ refUrls.forEach(u=>URL.revokeObjectURL(u)); refUrls=[]; const b=$('#ref-box'); if(b) b.innerHTML=''; const c=$('#ref-clear'); if(c) c.hidden=true; }
+let refUrls=[], refFiles=[], ocrDraft=null;
+function clearRef(){ refUrls.forEach(u=>URL.revokeObjectURL(u)); refUrls=[]; refFiles=[]; const b=$('#ref-box'); if(b) b.innerHTML=''; const c=$('#ref-clear'); if(c) c.hidden=true; }
 $('#ref-file').addEventListener('change',e=>{
-  clearRef();
-  Array.from(e.target.files).forEach(f=>{ const u=URL.createObjectURL(f); refUrls.push(u); const im=document.createElement('img'); im.src=u; im.alt=f.name; $('#ref-box').appendChild(im); });
-  $('#ref-clear').hidden=refUrls.length===0;
+  clearRef(); refFiles=Array.from(e.target.files||[]);
+  refFiles.forEach(f=>{ const u=URL.createObjectURL(f); refUrls.push(u); const im=document.createElement('img'); im.src=u; im.alt=f.name; $('#ref-box').appendChild(im); });
+  $('#ref-clear').hidden=refUrls.length===0; $('#ocr-preview').hidden=true; $('#ocr-status').textContent=refFiles.length?'已選取 '+refFiles.length+' 張圖片。':'請選取保單圖片。';
 });
-$('#ref-clear').addEventListener('click',()=>{ clearRef(); $('#ref-file').value=''; });
+$('#ref-clear').addEventListener('click',()=>{ clearRef(); $('#ref-file').value=''; $('#ocr-preview').hidden=true; $('#ocr-status').textContent=''; });
+/* ---- local multi-image OCR and policy draft ---- */
+const OCR_FIELDS=[['death','一般身故'],['accDeath','意外身故'],['hospDaily','住院日額'],['roomDiff','病房費差額'],['medExp','醫療雜費'],['surgery','手術給付'],['major','重大疾病'],['cancerLump','癌症一次金'],['cancerTx','癌症住院日額／治療'],['disIncome','失能月給付'],['ltc','長照一次金'],['accMed','意外醫療'],['accHosp','意外住院日額']];
+function moneyValue(s){ const x=String(s).replace(/[,，\s元NT$]/g,''); const m=x.match(/(\d+(?:\.\d+)?)(萬|千)?/); if(!m)return null; return Math.round(Number(m[1])*(m[2]==='萬'?10000:m[2]==='千'?1000:1)); }
+function parsePolicyText(text){
+  const t=text.replace(/\r/g,'\n').replace(/[：]/g,':');
+  const first=(re)=>{const m=t.match(re);return m?m[1].trim():''};
+  const insurer=first(/(?:保險公司|承保公司|公司名稱)\s*[:：]?\s*([^\n]{2,24})/i);
+  const no=first(/(?:保單號碼|保單編號|契約號碼|保單號)\s*[:：]?\s*([A-Z0-9-]{4,24})/i);
+  const product=first(/(?:商品名稱|險種名稱|保險名稱|主約)\s*[:：]?\s*([^\n]{2,35})/i);
+  const premRaw=first(/(?:年繳保費|保險費|保費)\s*[:：]?\s*(?:NT\$|NTD)?\s*([\d,，.]+\s*(?:萬|千)?)/i);
+  const freq=/月繳/.test(t)?'月繳':/季繳/.test(t)?'季繳':/半年繳/.test(t)?'半年繳':'年繳';
+  const cat=/意外|傷害/.test(t)?'acc':/壽險|終身壽險|定期壽險/.test(t)?'life':'med';
+  const cov={};
+  const aliases={death:['一般身故','身故保險金','死亡保險金','壽險保額'],accDeath:['意外身故','意外死亡'],hospDaily:['住院日額','住院每日','每日住院'],roomDiff:['病房費差額','病房費用'],medExp:['醫療雜費','住院雜費','實支實付'],surgery:['手術給付','手術保險金'],major:['重大疾病','重大傷病'],cancerLump:['癌症一次金','初次罹癌'],cancerTx:['癌症住院日額','化療給付'],disIncome:['失能月給付','每月失能'],ltc:['長照一次金','長期照顧一次金'],accMed:['意外醫療','傷害醫療'],accHosp:['意外住院日額']};
+  for(const [key,labels] of Object.entries(aliases)){ for(const label of labels){ const re=new RegExp(label+'[^\\n\\d]{0,18}([\\d,，]+(?:\\.\\d+)?\\s*(?:萬|千)?)(?![\\d])','i'); const m=t.match(re); if(m){const v=moneyValue(m[1]);if(v!=null){cov[key]=[v];break;}} } }
+  // Generic numeric amounts are not assigned to a coverage category without a matching label.
+  return {insurer,no,name:product||first(/([^\n]{2,30}(?:保險|終身|定期|醫療|傷害)[^\n]{0,14})/),prem:moneyValue(premRaw)||0,freq,cat,cov};
+}
+function showOcrDraft(text){
+  ocrDraft=parsePolicyText(text); $('#ocr-insurer').value=ocrDraft.insurer; $('#ocr-no').value=ocrDraft.no; $('#ocr-name').value=ocrDraft.name; $('#ocr-prem').value=ocrDraft.prem; $('#ocr-freq').value=ocrDraft.freq; $('#ocr-cat').value=ocrDraft.cat;
+  $('#ocr-text').value=text;
+  $('#ocr-covs').innerHTML=OCR_FIELDS.map(([k,n])=>'<label class="field" style="margin-top:8px">'+n+'（元）<input type="number" min="0" inputmode="numeric" data-ocr-cov="'+k+'" value="'+((ocrDraft.cov[k]||[])[0]||'')+'"></label>').join('');
+  $('#ocr-preview').hidden=false;
+}
+$('#ocr-go').addEventListener('click',async()=>{
+  const st=$('#ocr-status'); st.className='status';
+  if(!CL||RO||!refFiles.length){st.className='status err';st.textContent='請先選取一張以上的保單圖片。';return;}
+  const btn=$('#ocr-go'); btn.disabled=true;
+  try{
+    st.innerHTML='<span class="spin"></span>載入繁體中文辨識模型…';
+    if(!window.Tesseract){await new Promise((resolve,reject)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';sc.onload=resolve;sc.onerror=()=>reject(new Error('無法載入 OCR 引擎；請確認網路連線後再試。'));document.head.appendChild(sc);});}
+    const worker=await Tesseract.createWorker('chi_tra+eng',1,{logger:m=>{if(m.status==='recognizing text')st.textContent='正在辨識第 '+(m.current||1)+' 張圖片… '+Math.round((m.progress||0)*100)+'%';}});
+    let parts=[];
+    try{for(let i=0;i<refFiles.length;i++){st.textContent='辨識第 '+(i+1)+' / '+refFiles.length+' 張圖片…';const r=await worker.recognize(refFiles[i]);parts.push('【圖片 '+(i+1)+'：'+refFiles[i].name+'】\n'+r.data.text);}}finally{await worker.terminate();}
+    const text=parts.join('\n\n'); if(!text.trim())throw new Error('未辨識到文字。請使用清晰、正向且完整的保單照片。');
+    showOcrDraft(text);st.textContent='完成 '+refFiles.length+' 張圖片辨識。以下是待核對草稿，尚未匯入。';
+  }catch(err){st.className='status err';st.textContent=err.message||'辨識失敗，請改用手動新增。';}finally{btn.disabled=false;}
+});
+$('#ocr-cancel').addEventListener('click',()=>{$('#ocr-preview').hidden=true;ocrDraft=null;});
+$('#ocr-import').addEventListener('click',()=>{
+  if(!CL||RO)return;
+  const cov={}; OCR_FIELDS.forEach(([k])=>{const el=document.querySelector('[data-ocr-cov="'+k+'"]');if(el&&el.value.trim()!=='')cov[k]=[Math.max(0,Number(el.value)||0)];});
+  const name=$('#ocr-name').value.trim()||'OCR 匯入保單（請補商品名稱）';
+  const p={id:rid(),insurer:$('#ocr-insurer').value.trim()||'待確認保險公司',no:$('#ocr-no').value.trim(),start:'',startY:null,freq:$('#ocr-freq').value,pay:'',payYears:null,
+    riders:[{code:'',name,cat:$('#ocr-cat').value,term:'',amt:'',prem:Math.max(0,Number($('#ocr-prem').value)||0),main:1}],cov,steps:null,notes:['多張圖片 OCR 匯入；請核對原始保單及條款。',...($('#ocr-text').value.trim()?['OCR 原文已在匯入前檢視。']:[]) ]};
+  CL.policies.push(p);OPEN.add(p.id);Store.save(CL,true);renderPolicies(CL);updateWs();$('#ocr-preview').hidden=true;$('#ocr-status').textContent='已匯入保單並重新計算保障。請在保單卡片中再次核對金額與內容。';showTab('policies');
+});
+
 /* ---- policy editing ---- */
 $('#pol-list').addEventListener('click',e=>{
   if(RO) return;
