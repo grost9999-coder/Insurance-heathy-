@@ -322,7 +322,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
           <label>單人房每日差額（元）<input id="a-room" type="number" inputmode="decimal" min="0" step="any"></label>
           <label>每月生活費（元）<input id="a-living" type="number" inputmode="decimal" min="0" step="any"></label>
         </div>
-        <p id="a-note" class="note">先填客戶實際的收入與負擔，分數與缺口會立刻更新。</p>
+        <button id="assumptions-confirm" class="btn" type="button">確認以上估算假設</button><p id="a-note" class="note">先填客戶實際的收入與負擔，分數與缺口會立刻更新。</p>
       </div>
     </section>
 
@@ -590,9 +590,13 @@ function compute(c){
   });
   const W=C.reduce((t,x)=>t+x.w,0);
   const score=Math.round(C.reduce((t,x)=>t+x.w*x.r,0)/W*100);
-  return {C,score,need,income};
+  const fields={death:['death'],accDeath:['accDeath'],hosp:['hospDaily','roomDiff'],medExp:['medExp'],surgery:['surgery'],major:['major','cancerLump'],cancerTx:['cancerTx'],disIncome:['disIncome'],ltc:['ltc'],accMed:['accMed']};
+  C.forEach(x=>{x.known=c.policies.length>0&&c.policies.every(p=>fields[x.id].every(k=>Array.isArray(p.cov?.[k])&&p.cov[k][0]!=null));if(!x.known){x.st='unknown';x.loss=0;}});
+  const ready=c.assumptionsConfirmed===true&&C.every(x=>x.known);
+  const premiumKnown=c.policies.length>0&&c.policies.every(p=>MODE[p.freq]&&p.riders.length>0&&p.riders.every(r=>r.prem!==null&&r.prem!==undefined&&r.prem!==''&&Number.isFinite(Number(r.prem))));
+  return {C,score:ready?score:null,need,income,ready,premiumKnown};
 }
-const ST={good:['足夠','good'],fair:['尚可','warn'],bad:['不足','bad'],none:['沒有','bad']};
+const ST={unknown:['待確認','warn'],good:['足夠','good'],fair:['尚可','warn'],bad:['不足','bad'],none:['沒有','bad']};
 
 function atYear(p,y){
   if(p.steps&&p.steps.length){
@@ -632,10 +636,17 @@ function events(c){
 
 /* ================= renderers ================= */
 const gaugeClass=s=>s>=80?'good':s>=60?'mid':s>=40?'warn':'bad';
-const verdictOf=s=>s>=80?'保障完整':s>=60?'大致夠用':s>=40?'保障偏薄':'缺口明顯';
+const verdictOf=s=>s==null?'待確認':s>=80?'保障完整':s>=60?'大致夠用':s>=40?'保障偏薄':'缺口明顯';
 
 function renderOverview(c,R){
   const {C,score}=R;
+  if(!R.ready){
+    $('#hero').innerHTML='<div class="hero-text"><p class="verdict">資料待確認，暫不評分</p><p class="lead">'+(c.policies.length?'已載入 '+c.policies.length+' 張保單。請補齊保障欄位並確認估算假設；留白代表未知，確定無給付才填 0。':'尚未載入保單，無法計算現有保障。請至保單頁完成辨識、核對及確認匯入。')+'</p></div>';
+    const total=R.premiumKnown?nf(totalAnnual(c))+' 元':'待確認';
+    $('#stats').innerHTML='<div class="stat"><span>年繳化保費</span><b>'+total+'</b></div><div class="stat"><span>占年收入</span><b>'+(R.premiumKnown&&c.assumptionsConfirmed&&R.income>0?(totalAnnual(c)/R.income*100).toFixed(1)+'%':'待確認')+'</b></div>';
+    $('#prio').innerHTML='<li>資料不足，暫不產生補強建議或需求金額。</li>';
+    $('#finds').innerHTML='<li>未讀到的保障與保費不代表零；保單首頁的保額或計劃，也不能直接當作理賠給付。</li>';return;
+  }
   const CIRC=2*Math.PI*54;
   const strong=C.filter(x=>x.st==='good').map(x=>x.n);
   const weak=C.slice().sort((a,b)=>b.loss-a.loss).filter(x=>x.st!=='good').slice(0,2).map(x=>x.n);
@@ -710,6 +721,7 @@ function renderGapChart(R){
   $('#gap-chart').innerHTML='<h3>保障缺口分析</h3><p class="note" style="margin:2px 0 8px">每列顯示現有保障與估算目標；灰色底線代表目標，彩色代表已具備保障。估算僅供檢視，實際理賠依保單條款。</p><div class="gap-chart-list">'+list+'</div>';
 }
 function renderGaps(c,R){
+  if(!R.ready){$('#gap-report').textContent='資料待確認，暫不產生健檢分數與補強建議。請核對保單、補齊保障金額（確定無給付才填 0），並確認估算假設。';$('#gap-chart').innerHTML='';$('#gaplist').innerHTML=R.C.map(x=>'<p>'+esc(x.n)+'：'+(x.known?val(x.cur,x.u):'待確認')+'</p>').join('');return;}
   renderGapReport(c,R); renderGapChart(R);
   const groups=['身故','醫療','重大傷病','失能與長照','意外'];
   $('#gaplist').innerHTML=groups.map(g=>{
@@ -725,6 +737,7 @@ function renderGaps(c,R){
 }
 
 function renderPremium(c){
+  if(!compute(c).premiumKnown){$('#prem').textContent='保費資料待確認，暫不換算年繳化保費。';return;}
   const tot=totalAnnual(c);
   const parts=['acc','med','life'].map(k=>({k,v:annualBy(c,k)})).filter(x=>x.v>0);
   $('#prem').innerHTML=
@@ -815,6 +828,7 @@ function renderPolicies(c){
 
 function niceStep(x){ const k=[10,20,25,50,100,200,250,500,1000,2000,5000]; return k.find(v=>v>=x)||5000; }
 function renderChart(c,R){
+  if(!R.ready){$('#chart').innerHTML='資料待確認，暫不繪製保障預估。';return;}
   const D=seriesData(c), W=640,H=290,L=46,Rr=12,T=22,B=30, need=R.need/1e4;
   const y0=CUR_Y,y1=CUR_Y+55;
   const maxW=Math.max(need,...D.map(d=>d.a/1e4),...D.map(d=>d.d/1e4),10)*1.05;
@@ -853,7 +867,7 @@ function renderHome(){
   const rows=Store.clients.map(c=>({c,R:compute(c)})).filter(x=>!q||(x.c.name||'').toLowerCase().includes(q));
   const s=$('#sort').value;
   rows.sort((a,b)=>s==='low'?a.R.score-b.R.score:s==='name'?(a.c.name||'').localeCompare(b.c.name||'','zh-Hant'):(b.c.updated||0)-(a.c.updated||0));
-  const all=Store.clients.map(c=>compute(c).score);
+  const all=Store.clients.map(c=>compute(c).score).filter(x=>x!==null);
   const avg=all.length?Math.round(all.reduce((t,x)=>t+x,0)/all.length):null;
   const low=all.filter(x=>x<60).length;
   $('#home-stats').innerHTML=
@@ -863,8 +877,8 @@ function renderHome(){
   $('#clist').innerHTML=rows.length?rows.map(({c,R})=>
     '<li class="cwrap"><button class="crow" type="button" data-id="'+c.id+'">'+
     '<b>'+esc(c.name||'未命名')+(c.example?'<span class="tag">範例</span>':'')+'</b>'+
-    '<span class="score"><b style="color:var(--'+(R.score>=80?'good':R.score>=60?'accent':R.score>=40?'warn':'bad')+')">'+R.score+'</b><span class="pill '+(R.score>=60?'good':R.score>=40?'warn':'bad')+'">'+verdictOf(R.score)+'</span></span>'+
-    '<span class="sub">'+c.policies.length+' 張保單 · 年繳 '+nf(totalAnnual(c))+' 元 · 更新 '+ymd(c.updated||Date.now())+(c.note?' · '+esc(c.note):'')+'</span></button><button class="btn danger sm" type="button" data-del="'+c.id+'">刪除</button></li>').join('')
+    '<span class="score"><b style="color:var(--'+(R.score>=80?'good':R.score>=60?'accent':R.score>=40?'warn':'bad')+')">'+(R.score??'—')+'</b><span class="pill '+(R.score>=60?'good':R.score>=40?'warn':'bad')+'">'+verdictOf(R.score)+'</span></span>'+
+    '<span class="sub">'+c.policies.length+' 張保單 · 年繳 '+(R.premiumKnown?nf(totalAnnual(c))+' 元':'待確認')+' · 更新 '+ymd(c.updated||Date.now())+(c.note?' · '+esc(c.note):'')+'</span></button><button class="btn danger sm" type="button" data-del="'+c.id+'">刪除</button></li>').join('')
     :'<li class="empty">'+(Store.clients.length?'沒有符合的客戶。':'還沒有客戶。在下方新增第一位，或加入範例客戶看看報告長什麼樣子。')+'</li>';
   $('#where').textContent=Store.mode==='db'?'資料存在你的帳號，只有你看得到':'資料存在這個裝置上，請定期匯出備份';
 }
@@ -913,7 +927,7 @@ function arm(btn,label,fn){
 }
 
 /* ---- client CRUD ---- */
-function newClient(name){ return {id:rid(),name,updated:Date.now(),assume:{income:60,debt:0,years:10,room:3000,living:30000},policies:[]}; }
+function newClient(name){ return {id:rid(),name,updated:Date.now(),assume:{income:null,debt:null,years:null,room:null,living:null},assumptionsConfirmed:false,policies:[]}; }
 $('#newc').addEventListener('submit',e=>{
   e.preventDefault();
   const n=$('#newc-name').value.trim(); if(!n) return;
@@ -922,12 +936,17 @@ $('#newc').addEventListener('submit',e=>{
 $('#ex-add').addEventListener('click',()=>{ const c=exampleClient(); Store.save(c,true); renderHome(); });
 $('#nm').addEventListener('input',e=>{ if(!CL||RO) return; CL.name=e.target.value; Store.save(CL); });
 [['income','#a-income'],['debt','#a-debt'],['years','#a-years'],['room','#a-room'],['living','#a-living']].forEach(([k,sel])=>{
-  $(sel).addEventListener('input',e=>{ if(!CL) return; CL.assume[k]=Math.max(0,Number(e.target.value)||0); if(!RO) Store.save(CL); updateWs(); });
+  $(sel).addEventListener('input',e=>{ if(!CL) return; CL.assumptionsConfirmed=false;CL.assume[k]=e.target.value===''?null:Math.max(0,Number(e.target.value)||0); if(!RO) Store.save(CL); updateWs(); });
 });
 $('#del-client').addEventListener('click',e=>{
   arm(e.currentTarget,'再按一次刪除這位客戶',()=>{ Store.remove(CL); goHome(); });
 });
 
+$('#assumptions-confirm').addEventListener('click',()=>{
+  if(!CL)return;
+  if(Object.values(CL.assume).some(v=>v==null||v==='')){$('#a-note').textContent='請填齊以上五個欄位；零收入或無負債可填 0。';return;}
+  CL.assumptionsConfirmed=true;if(!RO)Store.save(CL);$('#a-note').textContent='估算假設已確認，金額仍是需求估算。';updateWs();
+});
 $('#nt').addEventListener('input',e=>{ if(!CL||RO) return; CL.note=e.target.value; Store.save(CL); });
 $('#save-now').addEventListener('click',()=>{ if(CL&&!RO) Store.flush(CL); });
 let refUrls=[], refFiles=[], ocrDraft=null, ocrGeneration=0;
