@@ -351,7 +351,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
           <p class="note" style="margin:2px 0 6px">OCR 依商品文字推測主約／附約及醫療、意外或壽險分類；辨識不確定時請自行更正。</p>
           <div id="ocr-riders"></div>
           <div id="ocr-covs"></div>
-          <details style="margin-top:10px"><summary>檢視／修正 OCR 原文</summary><textarea id="ocr-text" rows="8" style="width:100%;margin-top:8px"></textarea></details>
+          <details id="ocr-raw-details" style="margin-top:10px"><summary>檢視／修正 OCR 原文</summary><textarea id="ocr-text" rows="8" style="width:100%;margin-top:8px"></textarea></details>
           <div class="actions"><button id="ocr-import" class="btn primary" type="button">確認匯入並計算保障</button><button id="ocr-cancel" class="btn" type="button">取消</button></div>
         </div>
       </div>
@@ -1014,18 +1014,23 @@ async function recognizePage(worker,file,onStage=()=>{}){
   const confidence=r=>Number(r&&r.data&&r.data.confidence)||0;
   const textLength=r=>String(r&&r.data&&r.data.text||'').replace(/\s/g,'').length;
   const better=(a,b)=>!b||confidence(a)>confidence(b)||(confidence(a)===confidence(b)&&textLength(a)>textLength(b));
-  onStage(0,.72);
+  onStage(0,.65);
   await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1',user_defined_dpi:'300'});
   let best=await worker.recognize(enhanced);
-  if(confidence(best)>=80&&textLength(best)>=24) return best;
+  if(confidence(best)>=88&&textLength(best)>=24) return best;
   // Low-confidence pages get another pass after global Otsu binarization.
-  let binary=file; try{binary=await prepareOcrImage(file,'binary');}catch(e){}
-  if(binary!==file){
-    try{onStage(.72,.18);await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1',user_defined_dpi:'300'});const retry=await worker.recognize(binary);if(better(retry,best))best=retry;}catch(e){}
+  if(confidence(best)<80||textLength(best)<24){
+    let binary=file; try{binary=await prepareOcrImage(file,'binary');}catch(e){}
+    if(binary!==file){
+      try{onStage(.65,.15);await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1',user_defined_dpi:'300'});const retry=await worker.recognize(binary);if(better(retry,best))best=retry;}catch(e){}
+    }
   }
-  // If text is still weak, retry the unmodified image with automatic page segmentation.
-  if(confidence(best)<72||textLength(best)<18){
-    try{onStage(.90,.10);await worker.setParameters({tessedit_pageseg_mode:'3',preserve_interword_spaces:'1'});const retry=await worker.recognize(file);if(better(retry,best))best=retry;}catch(e){}
+  // Compare automatic block layout and sparse-text layout on the unmodified page.
+  if(confidence(best)<88||textLength(best)<24){
+    try{onStage(.80,.12);await worker.setParameters({tessedit_pageseg_mode:'3',preserve_interword_spaces:'1'});const retry=await worker.recognize(file);if(better(retry,best))best=retry;}catch(e){}
+  }
+  if(confidence(best)<88||textLength(best)<24){
+    try{onStage(.92,.08);await worker.setParameters({tessedit_pageseg_mode:'11',preserve_interword_spaces:'1'});const retry=await worker.recognize(file);if(better(retry,best))best=retry;}catch(e){}
   }
   return best;
 }
@@ -1052,7 +1057,11 @@ $('#ocr-go').addEventListener('click',async()=>{
     let parts=[], confidences=[];
     try{for(let i=0;i<pages.length;i++){progressState.page=i;st.textContent='最佳化圖片 '+(i+1)+' / '+pages.length+'…';const r=await recognizePage(worker,pages[i],(base,weight)=>{progressState.base=base;progressState.weight=weight;});confidences.push(Math.round(r.data.confidence||0));parts.push('【圖片 '+(i+1)+'：'+pages[i].name+'｜辨識信心 '+Math.round(r.data.confidence||0)+'%】\n'+r.data.text);lastPercent=Math.round((i+1)/pages.length*100);$('#ocr-progress').value=lastPercent;$('#ocr-progress-text').textContent=lastPercent+'%';}}finally{await worker.terminate();}
     const text=parts.join('\n\n'); if(!text.trim())throw new Error('未辨識到文字。請使用清晰、正向且完整的保單照片。');
-    showOcrDraft(text);const low=confidences.filter(x=>x<65).length;st.textContent='完成 '+pages.length+' 張圖片辨識（平均信心 '+Math.round(confidences.reduce((a,b)=>a+b,0)/confidences.length)+'%）。'+(low?'有 '+low+' 張信心較低，請放大檢查原文。':'')+'以下為待核對草稿，尚未匯入。';
+    showOcrDraft(text);
+    const parsed=ocrDraft; const extracted=!!(parsed.insurer||parsed.no||parsed.name||parsed.prem||Object.keys(parsed.cov).length);
+    const low=confidences.filter(x=>x<65).length;const avg=Math.round(confidences.reduce((a,b)=>a+b,0)/confidences.length);
+    if(!extracted){st.className='status err';st.textContent='有辨識到文字，但未能辨識出保單欄位。請確認圖片是保單內容、拍攝清晰且完整；原文已自動展開，請檢查或重新拍攝。';$('#ocr-raw-details').open=true;}
+    else{st.textContent=(low?'部分完成：':'完成 ')+pages.length+' 張圖片辨識（平均信心 '+avg+'%）。'+(low?'有 '+low+' 張信心較低，請放大檢查原文。':'')+'請逐欄核對草稿；辨識結果尚未匯入。';}
   }catch(err){st.className='status err';st.textContent=err.message||'辨識失敗，請改用手動新增。';}finally{btn.disabled=false;fileInput.disabled=false;}
 });
 $('#ocr-name').addEventListener('input',e=>{const main=document.querySelector('[data-ocr-rider-main]:checked');const row=main&&main.closest('.ocr-rider-row');if(row)row.querySelector('[data-ocr-rider-name]').value=e.target.value;});
