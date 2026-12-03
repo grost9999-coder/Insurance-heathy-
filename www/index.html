@@ -283,7 +283,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
       </div>
     </section>
 
-    <section id="t-gaps" class="view" hidden><div id="gaplist"></div></section>
+    <section id="t-gaps" class="view" hidden><div id="gap-chart" class="card" style="margin-top:18px"></div><div id="gaplist"></div></section>
 
     <section id="t-policies" class="view" hidden>
       <div id="prem" class="card" style="margin-top:18px"></div>
@@ -640,7 +640,22 @@ function renderOverview(c,R){
   }).join('')||'<li><span></span><span class="note" style="margin:0">匯入保單後會列出檢視重點。</span></li>';
 }
 
+function renderGapChart(R){
+  const rows=R.C.filter(x=>x.tar>0), w=760, left=150, barW=350, rowH=42, top=38, h=top+rows.length*rowH+18;
+  let svg='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="各項保障現有金額與估算目標比較" style="width:100%;height:auto;display:block">';
+  rows.forEach((x,i)=>{
+    const y=top+i*rowH, ratio=Math.max(0,x.cur/x.tar), bw=Math.min(1,ratio)*barW;
+    const color=x.st==='good'?'var(--good)':x.st==='fair'?'var(--warn)':'var(--bad)';
+    svg+='<text x="0" y="'+(y+13)+'" fill="var(--ink)" font-size="13">'+esc(x.n)+'</text>'+
+      '<rect x="'+left+'" y="'+(y+2)+'" width="'+barW+'" height="14" rx="7" fill="var(--line)"/>'+
+      '<rect x="'+left+'" y="'+(y+2)+'" width="'+bw.toFixed(1)+'" height="14" rx="7" fill="'+color+'"/>'+
+      '<text x="'+(left+barW+12)+'" y="'+(y+14)+'" fill="var(--ink)" font-size="12">'+esc(val(x.cur,x.u))+' / '+esc(val(x.tar,x.u))+'（'+Math.round(ratio*100)+'%）</text>';
+  });
+  svg+='</svg>';
+  $('#gap-chart').innerHTML='<h3>保障缺口分析</h3><p class="note" style="margin:2px 0 8px">現有保障與估算目標對照；灰色代表目標範圍，彩色代表已具備保障。估算僅供檢視，實際理賠依保單條款。</p>'+svg;
+}
 function renderGaps(c,R){
+  renderGapChart(R);
   const groups=['身故','醫療','重大傷病','失能與長照','意外'];
   $('#gaplist').innerHTML=groups.map(g=>{
     const rows=R.C.filter(x=>x.grp===g).map(x=>{
@@ -863,9 +878,9 @@ $('#save-now').addEventListener('click',()=>{ if(CL&&!RO) Store.flush(CL); });
 let refUrls=[], refFiles=[], ocrDraft=null;
 function clearRef(){ refUrls.forEach(u=>URL.revokeObjectURL(u)); refUrls=[]; refFiles=[]; const b=$('#ref-box'); if(b) b.innerHTML=''; const c=$('#ref-clear'); if(c) c.hidden=true; }
 $('#ref-file').addEventListener('change',e=>{
-  clearRef(); refFiles=Array.from(e.target.files||[]);
+  clearRef(); refFiles=Array.from(e.target.files||[]).filter(f=>f.type.startsWith('image/'));
   refFiles.forEach(f=>{ const u=URL.createObjectURL(f); refUrls.push(u); const im=document.createElement('img'); im.src=u; im.alt=f.name; $('#ref-box').appendChild(im); });
-  $('#ref-clear').hidden=refUrls.length===0; $('#ocr-preview').hidden=true; $('#ocr-status').textContent=refFiles.length?'已選取 '+refFiles.length+' 張圖片。':'請選取保單圖片。';
+  $('#ref-clear').hidden=refUrls.length===0; $('#ocr-preview').hidden=true; $('#ocr-status').textContent=refFiles.length?'已選取 '+refFiles.length+' 張圖片，將逐張辨識並合併整理為同一份保單草稿。':'請選取有效的圖片檔案。';
 });
 $('#ref-clear').addEventListener('click',()=>{ clearRef(); $('#ref-file').value=''; $('#ocr-preview').hidden=true; $('#ocr-status').textContent=''; });
 /* ---- local multi-image OCR and policy draft ---- */
@@ -886,6 +901,31 @@ function parsePolicyText(text){
   // Generic numeric amounts are not assigned to a coverage category without a matching label.
   return {insurer,no,name:product||first(/([^\n]{2,30}(?:保險|終身|定期|醫療|傷害)[^\n]{0,14})/),prem:moneyValue(premRaw)||0,freq,cat,cov};
 }
+async function prepareOcrImage(file){
+  // Preserve the full page; scale to a legible working size and normalize contrast locally.
+  const bitmap=await createImageBitmap(file);
+  try{
+    const scale=Math.min(2.2,Math.max(1,1800/Math.max(bitmap.width,bitmap.height)));
+    const canvas=document.createElement('canvas'); canvas.width=Math.round(bitmap.width*scale); canvas.height=Math.round(bitmap.height*scale);
+    const ctx=canvas.getContext('2d',{willReadFrequently:true}); ctx.fillStyle='#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    const image=ctx.getImageData(0,0,canvas.width,canvas.height), px=image.data;
+    for(let i=0;i<px.length;i+=4){ const gray=.299*px[i]+.587*px[i+1]+.114*px[i+2]; const contrast=Math.max(0,Math.min(255,(gray-128)*1.18+128)); px[i]=px[i+1]=px[i+2]=contrast; }
+    ctx.putImageData(image,0,0);
+    return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('圖片前處理失敗。')),'image/png'));
+  }finally{bitmap.close();}
+}
+async function recognizePage(worker,file){
+  let enhanced=file;
+  try{ enhanced=await prepareOcrImage(file); }catch(e){}
+  await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1',user_defined_dpi:'300'});
+  const best=await worker.recognize(enhanced);
+  if((best.data.confidence||0)>=72 || enhanced===file) return best;
+  // Low-confidence images get a second pass on the original, with automatic page layout.
+  await worker.setParameters({tessedit_pageseg_mode:'3',preserve_interword_spaces:'1'});
+  const retry=await worker.recognize(file);
+  return (retry.data.confidence||0)>(best.data.confidence||0)?retry:best;
+}
 function showOcrDraft(text){
   ocrDraft=parsePolicyText(text); $('#ocr-insurer').value=ocrDraft.insurer; $('#ocr-no').value=ocrDraft.no; $('#ocr-name').value=ocrDraft.name; $('#ocr-prem').value=ocrDraft.prem; $('#ocr-freq').value=ocrDraft.freq; $('#ocr-cat').value=ocrDraft.cat;
   $('#ocr-text').value=text;
@@ -899,11 +939,11 @@ $('#ocr-go').addEventListener('click',async()=>{
   try{
     st.innerHTML='<span class="spin"></span>載入繁體中文辨識模型…';
     if(!window.Tesseract){await new Promise((resolve,reject)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';sc.onload=resolve;sc.onerror=()=>reject(new Error('無法載入 OCR 引擎；請確認網路連線後再試。'));document.head.appendChild(sc);});}
-    const worker=await Tesseract.createWorker('chi_tra+eng',1,{logger:m=>{if(m.status==='recognizing text')st.textContent='正在辨識第 '+(m.current||1)+' 張圖片… '+Math.round((m.progress||0)*100)+'%';}});
-    let parts=[];
-    try{for(let i=0;i<refFiles.length;i++){st.textContent='辨識第 '+(i+1)+' / '+refFiles.length+' 張圖片…';const r=await worker.recognize(refFiles[i]);parts.push('【圖片 '+(i+1)+'：'+refFiles[i].name+'】\n'+r.data.text);}}finally{await worker.terminate();}
+    const worker=await Tesseract.createWorker('chi_tra+eng',1,{logger:m=>{if(m.status==='recognizing text')st.textContent='正在辨識 '+refFiles.length+' 張圖片… '+Math.round((m.progress||0)*100)+'%';}});
+    let parts=[], confidences=[];
+    try{for(let i=0;i<refFiles.length;i++){st.textContent='批次辨識第 '+(i+1)+' / '+refFiles.length+' 張圖片…';const r=await recognizePage(worker,refFiles[i]);confidences.push(Math.round(r.data.confidence||0));parts.push('【圖片 '+(i+1)+'：'+refFiles[i].name+'｜辨識信心 '+Math.round(r.data.confidence||0)+'%】\n'+r.data.text);}}finally{await worker.terminate();}
     const text=parts.join('\n\n'); if(!text.trim())throw new Error('未辨識到文字。請使用清晰、正向且完整的保單照片。');
-    showOcrDraft(text);st.textContent='完成 '+refFiles.length+' 張圖片辨識。以下是待核對草稿，尚未匯入。';
+    showOcrDraft(text);const low=confidences.filter(x=>x<65).length;st.textContent='完成 '+refFiles.length+' 張圖片辨識（平均信心 '+Math.round(confidences.reduce((a,b)=>a+b,0)/confidences.length)+'%）。'+(low?'有 '+low+' 張信心較低，請放大檢查原文。':'')+'以下為待核對草稿，尚未匯入。';
   }catch(err){st.className='status err';st.textContent=err.message||'辨識失敗，請改用手動新增。';}finally{btn.disabled=false;}
 });
 $('#ocr-cancel').addEventListener('click',()=>{$('#ocr-preview').hidden=true;ocrDraft=null;});
