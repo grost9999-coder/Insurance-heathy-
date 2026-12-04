@@ -429,30 +429,378 @@ const CATV={acc:'var(--c2)',med:'var(--c1)',life:'var(--c3)'};
 const TABS=['overview','gaps','policies','timeline','share'];
 const CUR_Y=new Date().getFullYear()-1911;
 const FIELDS=[
-  {k:'death',n:'一般身故'},
-  {k:'accDeath',n:'意外身故（含一般身故）'},
-  {k:'hospDaily',n:'疾病住院日額',u:'day'},
-  {k:'roomDiff',n:'住院病房費差額',range:1},
-  {k:'medExp',n:'住院醫療雜費限額',range:1},
-  {k:'surgery',n:'手術給付（最低與最高）',range:1},
-  {k:'major',n:'重度重大疾病一次金'},
-  {k:'cancerLump',n:'首次罹患癌症（重度）一次金'},
-  {k:'cancerTx',n:'癌症治療給付（舊資料，類型待拆分）'},
-  {k:'disIncome',n:'長期失能／喪失工作能力（月給付）'},
-  {k:'ltc',n:'失能扶助或長照一次金'},
-  {k:'accMed',n:'意外傷害醫療限額'},
-  {k:'cancerHosp',n:'癌症住院日額',u:'day'},
-  {k:'icuDaily',n:'加護病房日額',u:'day'},
-  {k:'hospSurgery',n:'疾病住院手術',range:1},
-  {k:'outSurgery',n:'疾病門診手術',range:1},
-  {k:'accSurgery',n:'意外手術',range:1},
-  {k:'cancerSurgery',n:'癌症手術',range:1},
-  {k:'cancerChemo',n:'癌症化學治療（每次）'},
-  {k:'cancerRadio',n:'癌症放射治療（每次）'},
-  {k:'cancerTarget',n:'癌症標靶治療',range:1},
-  {k:'cancerOut',n:'癌症門診（每次）'},
-  {k:'accDisability',n:'意外失能一次金'},
-  {k:'accHosp',n:'意外住院日額',u:'day'}
+  {
+    "k": "hospDaily",
+    "n": "疾病住院日額",
+    "u": "day",
+    "group": "疾病住院與定額醫療"
+  },
+  {
+    "k": "icuDaily",
+    "n": "加護病房日額",
+    "u": "day",
+    "group": "疾病住院與定額醫療"
+  },
+  {
+    "k": "hospBeforeAfter",
+    "n": "住院前後門診",
+    "u": "each",
+    "group": "疾病住院與定額醫療"
+  },
+  {
+    "k": "discharge",
+    "n": "出院療養金",
+    "u": "each",
+    "group": "疾病住院與定額醫療"
+  },
+  {
+    "k": "emergencyTransport",
+    "n": "緊急醫療運送",
+    "u": "each",
+    "group": "疾病住院與定額醫療"
+  },
+  {
+    "k": "roomDiff",
+    "n": "住院病房費差額限額",
+    "u": "day",
+    "group": "實支實付與醫療限額"
+  },
+  {
+    "k": "medExp",
+    "n": "住院醫療雜費限額",
+    "u": "limit",
+    "group": "實支實付與醫療限額",
+    "range": 1
+  },
+  {
+    "k": "medSurgShared",
+    "n": "住院醫療及手術共用限額",
+    "u": "limit",
+    "group": "實支實付與醫療限額",
+    "range": 1
+  },
+  {
+    "k": "hospSurgExpense",
+    "n": "住院手術費用限額",
+    "u": "limit",
+    "group": "實支實付與醫療限額",
+    "range": 1
+  },
+  {
+    "k": "outSurgExpense",
+    "n": "門診手術費用限額",
+    "u": "limit",
+    "group": "實支實付與醫療限額",
+    "range": 1
+  },
+  {
+    "k": "outTreatmentExpense",
+    "n": "門診特定處置限額",
+    "u": "limit",
+    "group": "實支實付與醫療限額",
+    "range": 1
+  },
+  {
+    "k": "annualMedLimit",
+    "n": "醫療年度總限額",
+    "u": "yearlimit",
+    "group": "實支實付與醫療限額",
+    "range": 1
+  },
+  {
+    "k": "medDeductible",
+    "n": "醫療自負額（門檻，非給付）",
+    "u": "threshold",
+    "group": "實支實付與醫療限額",
+    "range": 1
+  },
+  {
+    "k": "hospSurgery",
+    "n": "疾病住院手術",
+    "u": "range",
+    "group": "定額手術與特定處置",
+    "range": 1
+  },
+  {
+    "k": "outSurgery",
+    "n": "疾病門診手術",
+    "u": "range",
+    "group": "定額手術與特定處置",
+    "range": 1
+  },
+  {
+    "k": "accSurgery",
+    "n": "意外手術",
+    "u": "range",
+    "group": "定額手術與特定處置",
+    "range": 1
+  },
+  {
+    "k": "surgery",
+    "n": "手術給付（舊資料，定額／實支待確認）",
+    "u": "range",
+    "group": "定額手術與特定處置",
+    "range": 1
+  },
+  {
+    "k": "specialTreatment",
+    "n": "特定處置給付",
+    "u": "range",
+    "group": "定額手術與特定處置",
+    "range": 1
+  },
+  {
+    "k": "materialBenefit",
+    "n": "特定醫材補助",
+    "u": "range",
+    "group": "定額手術與特定處置",
+    "range": 1
+  },
+  {
+    "k": "accHosp",
+    "n": "意外住院日額",
+    "u": "day",
+    "group": "意外傷害"
+  },
+  {
+    "k": "accMed",
+    "n": "意外傷害醫療限額",
+    "u": "limit",
+    "group": "意外傷害",
+    "range": 1
+  },
+  {
+    "k": "fracture",
+    "n": "意外骨折／未住院骨折",
+    "u": "range",
+    "group": "意外傷害",
+    "range": 1
+  },
+  {
+    "k": "burn",
+    "n": "重大燒燙傷一次金",
+    "u": "lump",
+    "group": "意外傷害"
+  },
+  {
+    "k": "accIcu",
+    "n": "意外加護／燒燙傷病房加計",
+    "u": "day",
+    "group": "意外傷害"
+  },
+  {
+    "k": "accDisability",
+    "n": "意外失能一次金",
+    "u": "range",
+    "group": "意外傷害",
+    "range": 1
+  },
+  {
+    "k": "accDisIncome",
+    "n": "意外失能扶助金",
+    "u": "month",
+    "group": "意外傷害"
+  },
+  {
+    "k": "cancerLump",
+    "n": "首次罹患癌症（重度）一次金",
+    "u": "lump",
+    "group": "癌症保障"
+  },
+  {
+    "k": "cancerEarly",
+    "n": "初期／原位癌一次金",
+    "u": "lump",
+    "group": "癌症保障"
+  },
+  {
+    "k": "cancerMild",
+    "n": "輕度癌症一次金",
+    "u": "lump",
+    "group": "癌症保障"
+  },
+  {
+    "k": "cancerHosp",
+    "n": "癌症住院日額",
+    "u": "day",
+    "group": "癌症保障"
+  },
+  {
+    "k": "cancerSurgery",
+    "n": "癌症手術",
+    "u": "range",
+    "group": "癌症保障",
+    "range": 1
+  },
+  {
+    "k": "cancerChemo",
+    "n": "癌症化學治療（每次）",
+    "u": "each",
+    "group": "癌症保障"
+  },
+  {
+    "k": "cancerRadio",
+    "n": "癌症放射治療（每次）",
+    "u": "each",
+    "group": "癌症保障"
+  },
+  {
+    "k": "cancerTarget",
+    "n": "癌症標靶治療",
+    "u": "range",
+    "group": "癌症保障",
+    "range": 1
+  },
+  {
+    "k": "cancerOut",
+    "n": "癌症門診（每次）",
+    "u": "each",
+    "group": "癌症保障"
+  },
+  {
+    "k": "cancerDischarge",
+    "n": "癌症出院療養",
+    "u": "each",
+    "group": "癌症保障"
+  },
+  {
+    "k": "cancerTransplant",
+    "n": "癌症骨髓／幹細胞移植",
+    "u": "lump",
+    "group": "癌症保障"
+  },
+  {
+    "k": "cancerTx",
+    "n": "癌症治療給付（舊資料，類型待拆分）",
+    "u": "legacy",
+    "group": "癌症保障"
+  },
+  {
+    "k": "major",
+    "n": "重度重大疾病一次金",
+    "u": "lump",
+    "group": "重大疾病／重大傷病／特定傷病"
+  },
+  {
+    "k": "majorMild",
+    "n": "輕度重大疾病一次金",
+    "u": "lump",
+    "group": "重大疾病／重大傷病／特定傷病"
+  },
+  {
+    "k": "criticalIllness",
+    "n": "重大傷病一次金",
+    "u": "lump",
+    "group": "重大疾病／重大傷病／特定傷病"
+  },
+  {
+    "k": "specificIllness",
+    "n": "特定傷病一次金",
+    "u": "lump",
+    "group": "重大疾病／重大傷病／特定傷病"
+  },
+  {
+    "k": "disLump",
+    "n": "疾病失能一次金",
+    "u": "lump",
+    "group": "失能、長照與失智"
+  },
+  {
+    "k": "disIncome",
+    "n": "長期失能／喪失工作能力（月給付）",
+    "u": "month",
+    "group": "失能、長照與失智"
+  },
+  {
+    "k": "ltcLump",
+    "n": "長期照顧一次金",
+    "u": "lump",
+    "group": "失能、長照與失智"
+  },
+  {
+    "k": "ltcMonthly",
+    "n": "長期照顧分期金（每月）",
+    "u": "month",
+    "group": "失能、長照與失智"
+  },
+  {
+    "k": "ltcAnnual",
+    "n": "長期照顧分期金（每年）",
+    "u": "year",
+    "group": "失能、長照與失智"
+  },
+  {
+    "k": "dementiaLump",
+    "n": "失智一次金",
+    "u": "lump",
+    "group": "失能、長照與失智"
+  },
+  {
+    "k": "dementiaMonthly",
+    "n": "失智分期金（每月）",
+    "u": "month",
+    "group": "失能、長照與失智"
+  },
+  {
+    "k": "ltc",
+    "n": "失能扶助或長照一次金（舊資料，類型待拆分）",
+    "u": "legacy",
+    "group": "失能、長照與失智"
+  },
+  {
+    "k": "death",
+    "n": "一般身故",
+    "u": "lump",
+    "group": "身故與特定事故"
+  },
+  {
+    "k": "accDeath",
+    "n": "意外身故（含一般身故，請確認）",
+    "u": "lump",
+    "group": "身故與特定事故"
+  },
+  {
+    "k": "cancerDeath",
+    "n": "癌症身故（總額／另給付請核對）",
+    "u": "lump",
+    "group": "身故與特定事故"
+  },
+  {
+    "k": "trafficDeath",
+    "n": "特定交通事故身故加給",
+    "u": "lump",
+    "group": "身故與特定事故"
+  },
+  {
+    "k": "publicTransportDeath",
+    "n": "大眾運輸事故身故加給",
+    "u": "lump",
+    "group": "身故與特定事故"
+  },
+  {
+    "k": "cashValue",
+    "n": "保單價值／解約金（查詢當日）",
+    "u": "asset",
+    "group": "保單資產與退休現金流"
+  },
+  {
+    "k": "maturity",
+    "n": "滿期／祝壽金",
+    "u": "asset",
+    "group": "保單資產與退休現金流"
+  },
+  {
+    "k": "survivalAnnual",
+    "n": "生存還本金（每年）",
+    "u": "year",
+    "group": "保單資產與退休現金流"
+  },
+  {
+    "k": "annuityMonthly",
+    "n": "年金給付（每月）",
+    "u": "month",
+    "group": "保單資產與退休現金流"
+  }
 ];
 const FKEYS=FIELDS.map(f=>f.k);
 
@@ -868,13 +1216,13 @@ function renderEvents(c){
     '<li><div class="y">民國'+e.y+'年<small>西元 '+(e.y+1911)+'</small></div><div>'+esc(e.text)+'</div></li>').join('');
 }
 function benefitHTML(c){
-  const groups=[['住院與醫療',['hospDaily','accHosp','cancerHosp','icuDaily','roomDiff','medExp','accMed']],['手術保障',['hospSurgery','outSurgery','accSurgery','cancerSurgery','surgery']],['癌症與重大疾病',['cancerLump','major','cancerChemo','cancerRadio','cancerTarget','cancerOut','cancerTx']],['身故、失能與長照',['death','accDeath','accDisability','disIncome','ltc']]];
+  const groups=[...new Set(FIELDS.map(f=>f.group))].map(g=>[g,FIELDS.filter(f=>f.group===g).map(f=>f.k)]);
   return '<h2>各項保障明細</h2><p class="note">依已確認欄位彙整，不受需求假設影響。日額與費用限額分開列示；合計僅供盤點，不代表可同時理賠。空白保留待確認，確定無給付才填 0。</p>'+groups.map(([name,keys])=>'<div class="card"><h3>'+name+'</h3>'+keys.map(k=>{
     const f=FIELDS.find(x=>x.k===k),known=c.policies.filter(p=>Number.isFinite(p.cov?.[k]?.[0])),missing=c.policies.length-known.length;
     const lo=known.reduce((n,p)=>n+p.cov[k][0],0),hi=known.reduce((n,p)=>n+(p.cov[k][1]??p.cov[k][0]),0);
-    const unit=f.u==='day'?' 元／日':k==='disIncome'?' 元／月':' 元';
-    const value=known.length?(lo===0&&hi===0?'已確認 0'+unit:nf(lo)+(hi!==lo?'～'+nf(hi):'')+unit):'待確認';
-    return '<div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>'+esc(f.n)+'</b><p class="num">'+value+'</p><p class="note">'+(known.length?'已確認 '+known.length+' 張保單'+(missing?'；另 '+missing+' 張待確認':''):c.policies.length?'尚未填入確認金額':'尚未匯入保單')+'</p></div>';
+    const unit=f.u==='day'?' 元／日':f.u==='month'?' 元／月':['year','yearlimit'].includes(f.u)?' 元／年':f.u==='each'?' 元／次':' 元';
+    const value=f.u==='threshold'&&known.length?known.map(p=>nf(p.cov[k][0])+' 元').join('、')+'（各保單分列，不加總）':known.length?(lo===0&&hi===0?'已確認 0'+unit:nf(lo)+(hi!==lo?'～'+nf(hi):'')+unit):'待確認';
+    return '<div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>'+esc(f.n)+'</b><p class="num">'+value+'</p><p class="note">'+(known.length?'已確認 '+known.length+' 張保單'+(missing?'；另 '+missing+' 張待確認':''):c.policies.length?'尚未填入確認金額':'尚未匯入保單')+'</p>'+ (known.length?'<details><summary>檢視來源保單</summary>'+known.map(p=>'<p>'+esc(p.insurer||'未填公司')+' · '+esc(p.riders?.find(r=>r.main)?.name||'未填主約')+'：'+nf(p.cov[k][0])+unit+'</p>').join('')+'</details>':'')+'</div>';
   }).join('')+'</div>').join('');
 }
 function updateWs(){
