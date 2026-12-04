@@ -57,7 +57,7 @@
     if(draft.prem===null&&known.length===draft.riders.length&&known.length)draft.prem=known.reduce((s,r)=>s+r.prem,0);
     if(draft.prem!==null&&known.length&&known.reduce((s,r)=>s+r.prem,0)!==draft.prem)draft.warnings.push('表列險種保費與合計不一致，請逐項核對後匯入。');
     // Only explicit benefit labels are mapped: insured amount or a plan is not a benefit limit.
-    const aliases={death:'一般身故|身故保險金',accDeath:'意外身故',hospDaily:'住院日額',roomDiff:'病房費差額',medExp:'醫療雜費',surgery:'手術給付',major:'重大疾病一次金|重大傷病一次金',cancerLump:'癌症一次金',accMed:'意外醫療限額'};
+    const aliases={death:'一般身故|身故保險金',accDeath:'意外身故',hospDaily:'疾病住院日額|醫療住院日額|住院日額',accHosp:'意外住院日額',cancerHosp:'癌症住院日額',hospSurgery:'疾病住院手術',outSurgery:'疾病門診手術',accSurgery:'意外手術',cancerSurgery:'癌症手術',cancerChemo:'癌症化學治療',cancerRadio:'癌症放射治療',cancerTarget:'癌症標靶治療',roomDiff:'病房費差額',medExp:'醫療雜費',surgery:'手術給付',major:'重大疾病一次金|重大傷病一次金',cancerLump:'癌症一次金',accMed:'意外醫療限額'};
     for(const [k,label]of Object.entries(aliases)){const m=t.match(new RegExp('(?:^|\\n)(?:'+label+')\\s*[:]?\\s*([\\d,]+(?:萬|千)?)(?:元)?(?:\\s|$)'));if(m)draft.cov[k]=[amount(m[1])];}
     if(!draft.no)draft.warnings.push('未讀到保單號碼，請補填以避免重複建檔。');
     if(draft.riders.some(r=>r.prem===null))draft.warnings.push('部分險種保費未讀到，未知值保留空白，請核對後補填。');
