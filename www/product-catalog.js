@@ -1,0 +1,28 @@
+/* Bundled product references only. Never derives benefits, premiums or customer records. */
+(function(root,factory){const api=factory(root);if(typeof module==='object'&&module.exports)module.exports=api;else root.PolicyCatalog=api;})(globalThis,function(root){
+'use strict';
+const norm=s=>String(s||'').normalize('NFKC').toUpperCase().replace(/[\s\p{P}\p{S}]/gu,'').replace(/臺/g,'台');
+const insurer=s=>norm(s).replace(/保險股份有限公司|股份有限公司|保險公司|有限公司/g,'').replace(/^中國人壽$/,'凱基人壽');
+const grams=s=>new Set(Array.from({length:Math.max(0,s.length-1)},(_,i)=>s.slice(i,i+2)));
+let pending,indexed;
+function index(data){return data.products.map(a=>{const p=Object.fromEntries(data.fields.map((k,i)=>[k,a[i]]));return {...p,_name:norm(p.name),_company:insurer(p.company),_code:norm(p.code)};});}
+function search(data,{query='',company='',limit=12}={}){
+ const q=norm(query),c=insurer(company);if(q.length<2)return [];
+ const items=data===root.PolicyProductCatalogData?(indexed||(indexed=index(data))):index(data);const g=grams(q);
+ return items.filter(p=>!c||p._company===c).map(p=>{
+ let score=0,reason='';
+ if(p._code&&p._code===q){score=100;reason='代號相符';}
+ else if(p._name===q){score=100;reason='名稱相符';}
+ else if(p._name.includes(q)){score=90;reason='名稱包含搜尋文字';}
+ else if(q.includes(p._name)&&p._name.length>=6){score=85;reason='原文包含商品名稱';}
+ else if(q.length>=5){const pg=grams(p._name);let overlap=0;for(const x of g)if(pg.has(x))overlap++;const ratio=2*overlap/(g.size+pg.size);if(ratio>=.55){score=Math.round(ratio*75);reason='近似名稱，需核對';}}
+ return {...p,score,reason};
+ }).filter(p=>p.score>0).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)).slice(0,Math.max(1,Math.min(50,limit)));
+}
+function load(){
+ if(root.PolicyProductCatalogData)return Promise.resolve(root.PolicyProductCatalogData);
+ if(pending)return pending;
+ pending=new Promise((resolve,reject)=>{const s=root.document.createElement('script');s.src='product-catalog-data.js';const timeout=setTimeout(()=>{s.remove();pending=null;reject(new Error('商品目錄載入逾時，請重試。'));},30000);s.onload=()=>{clearTimeout(timeout);if(root.PolicyProductCatalogData)resolve(root.PolicyProductCatalogData);else{pending=null;reject(new Error('商品目錄格式不正確。'));}};s.onerror=()=>{clearTimeout(timeout);s.remove();pending=null;reject(new Error('商品目錄無法載入，請檢查檔案或網路後重試。'));};root.document.head.appendChild(s);});return pending;
+}
+return {norm,insurer,search,load};
+});

@@ -72,7 +72,7 @@
     // Reimport fills missing fields only; manual corrections remain authoritative.
     for(const f of ['insurer','no','start','startY','freq','payYears'])if(!out[f]&&incoming[f])out[f]=incoming[f];
     out.riders=out.riders||[];
-    for(const r of incoming.riders||[]){const old=out.riders.find(x=>key(x.name)===key(r.name));if(!old){out.riders.push({...r,main:out.riders.some(x=>x.main)?0:r.main});}else for(const f of ['prem','term','code','amt'])if((old[f]===null||old[f]===undefined||old[f]==='')&&r[f]!=null)old[f]=r[f];}
+    for(const r of incoming.riders||[]){const old=out.riders.find(x=>key(x.name)===key(r.name));if(!old){out.riders.push({...r,main:out.riders.some(x=>x.main)?0:r.main});}else for(const f of ['prem','term','code','amt','productRef'])if((old[f]===null||old[f]===undefined||old[f]==='')&&r[f]!=null)old[f]=r[f];}
     out.cov=out.cov||{};for(const [k,v]of Object.entries(incoming.cov||{}))if(!out.cov[k])out.cov[k]=v;
     return out;
   }

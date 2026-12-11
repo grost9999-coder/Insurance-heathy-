@@ -351,13 +351,17 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
           </div>
           <h3 style="font-size:14px;margin-top:14px">自動辨識的險種（請核對名稱與分類）</h3>
           <p class="note" style="margin:2px 0 6px">OCR 依商品文字推測主約／附約及醫療、意外或壽險分類；辨識不確定時請自行更正。</p>
-          <div id="ocr-riders"></div><button id="ocr-add-rider" class="btn" type="button">補上險種</button>
+          <div id="ocr-riders"></div><button id="ocr-catalog-match" class="btn" type="button">比對險種商品目錄</button><p id="ocr-catalog-status" role="status"></p><div id="ocr-catalog-results"></div><button id="ocr-add-rider" class="btn" type="button">補上險種</button>
           <div id="ocr-covs"></div>
           <details id="ocr-raw-details" style="margin-top:10px"><summary>檢視／修正 OCR 原文</summary><textarea id="ocr-text" rows="8" style="width:100%;margin-top:8px"></textarea></details>
           <div class="actions"><button id="ocr-reparse" class="btn" type="button">依修正原文重新整理</button><button id="ocr-import" class="btn primary" type="button">確認匯入此份文件</button><button id="ocr-cancel" class="btn" type="button">取消</button></div>
         </div>
       </div>
-      <div id="pol-list"></div>
+      <details class="card pol" id="product-directory"><summary style="cursor:pointer;font-weight:700">商品目錄與條款搜尋</summary>
+<p class="note">依你提供的商品整理表收錄 42 家公司、14,320 筆資料，涵蓋範圍未完整，缺漏不代表沒有商品。不同版本與來源分列；目錄不含個人投保內容，不能換算理賠金額。</p>
+<div class="addform"><label>公司（可留空）<input id="catalog-company" placeholder="例如：南山人壽"></label><label>商品名稱或代號<input id="catalog-query" placeholder="至少兩個字，例如：真安心手術"></label></div>
+<button id="catalog-search" class="btn" type="button">搜尋商品</button><p id="catalog-status" role="status"></p><div id="catalog-results"></div></details>
+<div id="pol-list"></div>
       <details class="card pol" id="addbox">
         <summary style="cursor:pointer;font-weight:700">手動新增保單</summary>
         <form id="addform" class="addform" autocomplete="off">
@@ -419,6 +423,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
 <script src="vendor/capacitor.js"></script>
 <script src="ocr-image.js"></script>
 <script src="policy-ocr.js"></script>
+<script src="product-catalog.js"></script>
 <script>
 'use strict';
 /* ================= constants ================= */
@@ -1114,8 +1119,10 @@ function metaOf(p){
 function polHTML(p){
   const open=OPEN.has(p.id)&&!RO;
   const riders=p.riders.map(r=>{
+    const ref=r.productRef;
+    const reference=ref?.confirmed?'<span class="sub">商品目錄已核對 · '+esc([ref.company,ref.code,ref.document,ref.saleDate].filter(Boolean).join(' · '))+'</span>':'';
     const sub=[r.code,r.term&&(r.term+(/年|期/.test(r.term)&&!/期/.test(r.term)?'期':'')),r.amt&&('保額 '+r.amt)].filter(Boolean).join(' · ');
-    return '<li><div><b>'+esc(r.name)+'</b>'+(r.main?'<span class="tag">主約</span>':'')+'<span class="tag">'+CATN[r.cat]+'</span><span class="sub">'+esc(sub)+'</span></div><span class="p">'+(r.prem==null?'待補':nf(r.prem))+'</span></li>';
+    return '<li><div><b>'+esc(r.name)+'</b>'+(r.main?'<span class="tag">主約</span>':'')+'<span class="tag">'+CATN[r.cat]+'</span><span class="sub">'+esc(sub)+'</span>'+reference+'</div><span class="p">'+(r.prem==null?'待補':nf(r.prem))+'</span></li>';
   }).join('');
   const nl=(p.notes||[]).filter(Boolean); const notes=nl.length?'<ul class="notes">'+nl.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul>':'';
   let editor='';
@@ -1334,6 +1341,38 @@ $('#ref-file').addEventListener('change',e=>{
   $('#ocr-status').textContent=refFiles.length?'目前 '+refFiles.length+' 張圖片（本次新增 '+added.length+' 張），將逐張辨識，依保單號碼分開整理，批註書附加至對應保單。':'請選取有效的圖片檔案。';
 });
 $('#ref-clear').addEventListener('click',()=>{ clearRef(); $('#ref-file').value=''; $('#ocr-preview').hidden=true; resetOcrProgress(); $('#ocr-status').textContent=''; });
+/* Product matching only sends queries to the bundled local catalog. */
+let catalogGeneration=0;
+function productCard(p){
+  const card=document.createElement('div');card.className='card';
+  const title=document.createElement('strong');title.textContent=p.company+' · '+p.name;card.append(title);
+  const meta=document.createElement('p');meta.className='note';meta.textContent=[p.code?'代號 '+p.code:'代號未提供',p.type,p.currency,p.document?'文號 '+p.document:'文號未提供',p.saleDate?'銷售日 '+p.saleDate:'銷售日未提供',p.endDate?'停售日 '+p.endDate:'停售日未提供',p.status?'原表狀態 '+p.status:'',p.reason].filter(Boolean).join(' · ');card.append(meta);
+  const source=document.createElement('p');source.className='note';source.textContent='來源：'+(p.source||'未註明')+'；原表列 '+p.rows.join('、')+'。候選資料，請核對投保版本。';card.append(source);
+  for(const [label,url]of [['原表條款／參考連結',p.termsUrl],['商品詳細頁',p.detailUrl]])if(/^https?:\/\//i.test(url)){const a=document.createElement('a');a.textContent=label+' ';a.href=url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
+  return card;
+}
+$('#catalog-search').addEventListener('click',async()=>{
+ const btn=$('#catalog-search'),status=$('#catalog-status');btn.disabled=true;status.textContent='載入商品目錄…';$('#catalog-results').replaceChildren();
+ try{const data=await PolicyCatalog.load(),results=PolicyCatalog.search(data,{query:$('#catalog-query').value,company:$('#catalog-company').value,limit:20});status.textContent=results.length?'顯示前 '+results.length+' 筆候選；不同版本請逐筆核對。':'沒有找到相符商品；可縮短名稱或核對公司。目錄未完整收錄。';for(const p of results)$('#catalog-results').append(productCard(p));}catch(e){status.textContent=e.message;}finally{btn.disabled=false;}
+});
+async function matchOcrProducts(){
+ const draft=ocrDraft,generation=++catalogGeneration;if(!draft)return;
+ const status=$('#ocr-catalog-status'),box=$('#ocr-catalog-results');box.replaceChildren();status.textContent='比對商品目錄中…';
+ try{const data=await PolicyCatalog.load();if(generation!==catalogGeneration||ocrDraft!==draft||$('#ocr-preview').hidden)return;
+ let count=0;draft.riders.forEach((r,i)=>{
+  const results=PolicyCatalog.search(data,{query:r.code||r.name,company:draft.insurer,limit:3});
+  if(!results.length)return;count+=results.length;
+  const group=document.createElement('details'),summary=document.createElement('summary');summary.textContent='險種 '+(i+1)+'：'+r.name+' · '+results.length+' 筆候選';group.append(summary);
+  for(const p of results){const card=productCard(p),button=document.createElement('button');button.type='button';button.className='btn';button.textContent='核對後採用此名稱與代號';button.addEventListener('click',()=>{
+    if(RO||ocrDraft!==draft)return;captureOcrDraft();const rider=ocrDraft.riders[i];if(!rider)return;
+    rider.name=p.name;rider.code=p.code;rider.productRef={id:p.id,company:p.company,name:p.name,code:p.code,document:p.document,saleDate:p.saleDate,termsUrl:p.termsUrl,rows:p.rows,source:p.source,confirmed:true};
+    if(rider.main)ocrDraft.name=p.name;if(!ocrDraft.insurer)ocrDraft.insurer=p.company;renderOcrDraft();
+  });card.append(button);group.append(card);}box.append(group);
+ });status.textContent=count?'已列出候選，請核對公司、文號與日期。選用只更新名稱、代號及來源，不填入保費或保障金額。':'未找到候選；可修正名稱或公司後重新比對。目錄缺漏不代表沒有保障。';
+ }catch(e){if(generation===catalogGeneration&&ocrDraft===draft)status.textContent=e.message;}
+}
+$('#ocr-catalog-match').addEventListener('click',()=>{captureOcrDraft();matchOcrProducts();});
+
 /* ---- local multi-image OCR and policy draft ---- */
 const OCR_FIELDS=FIELDS.map(f=>[f.k,f.n]);
 const parsePolicyText=PolicyOCR.parse;
@@ -1343,7 +1382,7 @@ function captureOcrDraft(){
   ocrDraft.type=$('#ocr-type').value;
   for(const [id,key]of [['insurer','insurer'],['no','no'],['name','name'],['freq','freq'],['start','start'],['insured','insured'],['holder','holder']])ocrDraft[key]=$('#ocr-'+id).value.trim();
   ocrDraft.prem=$('#ocr-prem').value===''?null:Number($('#ocr-prem').value);
-  ocrDraft.riders=[...document.querySelectorAll('.ocr-rider-row')].map(el=>({name:el.querySelector('[data-ocr-rider-name]').value.trim(),cat:el.querySelector('[data-ocr-rider-cat]').value,main:el.querySelector('[data-ocr-rider-main]').checked?1:0,prem:el.querySelector('[data-ocr-rider-prem]').value===''?null:Number(el.querySelector('[data-ocr-rider-prem]').value),amt:el.querySelector('[data-ocr-rider-amt]').value.trim(),term:el.querySelector('[data-ocr-rider-term]').value.trim(),code:''})).filter(r=>r.name);
+  ocrDraft.riders=[...document.querySelectorAll('.ocr-rider-row')].map((el,i)=>({name:el.querySelector('[data-ocr-rider-name]').value.trim(),cat:el.querySelector('[data-ocr-rider-cat]').value,main:el.querySelector('[data-ocr-rider-main]').checked?1:0,prem:el.querySelector('[data-ocr-rider-prem]').value===''?null:Number(el.querySelector('[data-ocr-rider-prem]').value),amt:el.querySelector('[data-ocr-rider-amt]').value.trim(),term:el.querySelector('[data-ocr-rider-term]').value.trim(),code:el.querySelector('[data-ocr-rider-name]').value.trim()===ocrDraft.riders[i]?.name?(ocrDraft.riders[i]?.code||''):'',productRef:el.querySelector('[data-ocr-rider-name]').value.trim()===ocrDraft.riders[i]?.name?(ocrDraft.riders[i]?.productRef||null):null})).filter(r=>r.name);
   ocrDraft.cov={};OCR_FIELDS.forEach(([k])=>{const el=document.querySelector('[data-ocr-cov="'+k+'"]');if(el&&el.value!=='')ocrDraft.cov[k]=[Number(el.value)];});
 }
 async function prepareOcrImage(file,mode='gray'){
@@ -1416,7 +1455,7 @@ function showOcrDraft(text){
   ocrIndex=0;renderOcrDraft();
 }
 function renderOcrDraft(){
-  ocrDraft=ocrDocuments[ocrIndex];if(!ocrDraft){$('#ocr-preview').hidden=true;return;}
+  $('#ocr-catalog-results').replaceChildren();$('#ocr-catalog-status').textContent='';ocrDraft=ocrDocuments[ocrIndex];if(!ocrDraft){$('#ocr-preview').hidden=true;return;}
   $('#ocr-doc').innerHTML=ocrDocuments.map((d,i)=>'<option value="'+i+'">'+(i+1)+' / '+ocrDocuments.length+' · '+(d.type==='endorsement'?'批註書':'保單')+' · '+esc(d.no||'號碼待填')+'</option>').join('');$('#ocr-doc').value=String(ocrIndex);$('#ocr-type').value=ocrDraft.type;
   for(const [id,key]of [['insurer','insurer'],['no','no'],['name','name'],['prem','prem'],['freq','freq'],['start','start'],['insured','insured'],['holder','holder']])$('#ocr-'+id).value=ocrDraft[key]??'';
   $('#ocr-cat').value=ocrDraft.riders[0]?.cat||'med';$('#ocr-text').value=ocrDraft.raw||'';
@@ -1425,6 +1464,7 @@ function renderOcrDraft(){
   $('#ocr-riders').innerHTML=ocrDraft.riders.map(r=>'<div class="ocr-rider-row"><label class="field">險種名稱<input data-ocr-rider-name value="'+esc(r.name)+'"></label><label class="field">分類<select data-ocr-rider-cat>'+catOpts.map(([k,n])=>'<option value="'+k+'"'+(r.cat===k?' selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="ocr-main"><input type="radio" name="ocr-main-rider" data-ocr-rider-main'+(r.main?' checked':'')+'>主約</label><label class="field">表列保額／計劃<input data-ocr-rider-amt value="'+esc(r.amt||'')+'"></label><label class="field">每期保費（元）<input type="number" min="0" data-ocr-rider-prem value="'+(r.prem??'')+'"></label><label class="field">繳費年期<input data-ocr-rider-term value="'+esc(r.term||'')+'"></label></div>').join('')||'<p class="note">此文件沒有辨識出險種。批註書匯入時只附加紀錄。</p>';
   $('#ocr-covs').innerHTML=OCR_FIELDS.map(([k,n])=>'<label class="field" style="margin-top:8px">'+n+'（元）<input type="number" min="0" inputmode="numeric" data-ocr-cov="'+k+'" value="'+((ocrDraft.cov[k]||[])[0]??'')+'"></label>').join('');
   $('#ocr-preview').hidden=false;
+  if(window.PolicyCatalog)matchOcrProducts();
 }
 $('#ocr-add-rider').addEventListener('click',()=>{captureOcrDraft();ocrDraft.riders.push({name:'',cat:'med',main:ocrDraft.riders.length?0:1,prem:null,amt:'',term:'',code:''});renderOcrDraft();});
 $('#ocr-doc').addEventListener('change',e=>{captureOcrDraft();ocrIndex=Number(e.target.value);renderOcrDraft();});
@@ -1550,12 +1590,14 @@ $('#pol-list').addEventListener('input',e=>{
     const k=t.dataset.pf;
     if(k==='payYears') p.payYears=t.value===''?null:Math.max(0,Number(t.value)||0);
     else p[k]=t.value;
+    if(k==='insurer')p.riders.forEach(r=>{r.productRef=null;});
     if(k==='start'){ const y=parseInt(t.value,10); p.startY=(y>=60&&y<=200)?y:null; }
     Store.save(CL); refreshPolHead(p); updateWs(); return;
   }
   if(t.dataset.rf){
     const r=p.riders[Number(t.dataset.j)]; if(!r) return;
     const k=t.dataset.rf;
+    if(k==='name'||k==='code')r.productRef=null;
     if(k==='prem') r.prem=Math.max(0,Number(t.value)||0);
     else if(k==='main') r.main=t.checked?1:0;
     else r[k]=t.value;
