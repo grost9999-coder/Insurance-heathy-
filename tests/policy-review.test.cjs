@@ -1,5 +1,37 @@
-const {test}=require('node:test'),assert=require('node:assert/strict'),review=require('../www/policy-review.js');
-const base={assume:{income:60,years:10,debt:20},assumptionsConfirmed:true,policies:[{id:'a',insurer:'測試公司',no:'TEST',cov:{death:[1000000],hospDaily:[1000],medExp:[50000,200000],accMed:[0]}}]};
-test('recommendations cite confirmed evidence, calculate only confirmed needs and keep unknowns distinct',()=>{const r=review.build(base);assert.equal(r.recommendations.find(x=>x.title==='家庭責任保障').gap,5200000);assert.ok(r.recommendations.some(x=>x.title==='意外傷害醫療'));assert.ok(!r.recommendations.some(x=>x.title==='癌症一次金'));assert.equal(r.scenarios[0].sources[0].policyNo,'TEST');assert.match(r.scenarios[0].verdict,/無法判定/);assert.equal(review.build({...base,assumptionsConfirmed:false}).recommendations.some(x=>x.gap>0),false);const partial=review.build({...base,policies:[...base.policies,{id:'b',cov:{}}]});assert.equal(partial.recommendations.length,0);assert.equal(partial.facts.find(x=>x.key==='hospDaily').missing,1);});
-test('no policies yields no fabricated claim cases or purchase recommendations',()=>{const r=review.build({policies:[],assume:{},assumptionsConfirmed:false});assert.equal(r.scenarios.length,0);assert.equal(r.recommendations.length,0);});
-test('cover-only evidence retains listed amounts without inventing benefit limits',()=>{const r=review.build({policies:[{insurer:'測試人壽',no:'TEST',riders:[{name:'住院醫療保險附約',amt:'計劃 15',prem:5000},{name:'手術醫療保險',amt:'600',prem:7000}],cov:{}}],assume:{}});assert.equal(r.knownAmountCount,0);assert.equal(r.extractedRiders[0].listedAmount,'計劃 15');assert.equal(r.scenarios.length,5);assert.equal(r.recommendations.length,0);assert.match(r.reviewPoints[0].focus,/計劃數字須對照/);assert.match(r.reviewPoints[1].focus,/不是每次手術固定可領/);});
+const test=require('node:test');const assert=require('node:assert');
+const PolicyReview=require('../www/policy-review.js');
+const client={assumptionsConfirmed:true,assume:{income:80,debt:200,years:10,room:2000},policies:[
+ {id:'1',insurer:'南山人壽',no:'A1',riders:[{name:'真安心手術醫療終身保險',main:1,amt:'600',prem:10000,productRef:{termsUrl:'https://example.com/terms.pdf'}},{name:'住院醫療保險附約',main:0,prem:5000}],cov:{hospSurgery:[600,48000],hospDaily:[1500],medExp:[75000],outSurgery:[0],cancerLump:[0],death:[0],accDeath:[1000000],accMed:[50000],criticalIllness:[0],disIncome:[0],ltcMonthly:[0]}}
+]};
+test('overview covers death to annuity, unknown stays unknown',()=>{
+ const r=PolicyReview.build(client);
+ assert.ok(r.overview.length>=12);
+ assert.strictEqual(r.overview.find(f=>f.key==='annuityMonthly').missing,1);
+ assert.strictEqual(r.overview.find(f=>f.key==='death').total,0);
+});
+test('needs and upsell quantify family-responsibility gap',()=>{
+ const r=PolicyReview.build(client);
+ const n=r.needs.find(x=>x.title.startsWith('家庭責任'));
+ assert.strictEqual(n.target,80*10000*10+200*10000);
+ assert.strictEqual(n.gap,n.target);
+ assert.ok(r.upsell[0].title.includes('身故'));
+ assert.ok(r.upsell.some(u=>u.title.includes('門診手術')));
+ assert.ok(r.upsell.some(u=>u.title.includes('失能')));
+});
+test('terms carry clause link and focus, unmatched flagged',()=>{
+ const r=PolicyReview.build(client);
+ assert.strictEqual(r.terms[0].termsUrl,'https://example.com/terms.pdf');
+ assert.strictEqual(r.terms[1].termsUrl,'');
+ assert.ok(r.terms[0].focus.includes('手術'));
+});
+test('five risk cases and claim estimates from confirmed amounts only',()=>{
+ const r=PolicyReview.build(client);
+ assert.strictEqual(r.riskCases.length,5);
+ assert.ok(r.claimCases.length>=3&&r.claimCases.length<=5);
+ assert.strictEqual(r.claimCases.find(x=>x.coverage.includes('住院日額')).estimate,7500);
+});
+test('empty client does not throw and yields no invented amounts',()=>{
+ const r=PolicyReview.build({policies:[]});
+ assert.strictEqual(r.claimCases.length,0);
+ assert.strictEqual(r.upsell.length,0);
+});
