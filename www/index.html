@@ -1646,7 +1646,9 @@ $('#ocr-import').addEventListener('click',()=>{
     const amountCount=Object.values(saved.cov||{}).filter(v=>v.some(x=>x!==null)).length;
     const message=(existing?'已合併至原有保單':'已新增保單')+'；目前 '+client.policies.length+' 張，'+amountCount+' 項保障金額。'+(!saved.no?'保單號碼待補。':'')+(amountCount?'總覽與缺口已更新。':'未讀到明確保障金額；已建檔，請補保障頁或編輯金額。');
     st.className='status';st.textContent=message;result.className='status';result.textContent=message;
-    $('#import-summary').textContent=message;$('#import-summary').hidden=false;showTab('policies');$('#import-summary').scrollIntoView?.({block:'center'});
+    $('#import-summary').textContent=message;$('#import-summary').hidden=false;
+    if(ocrDocuments.length){showTab('policies');$('#import-summary').scrollIntoView?.({block:'center'});}
+    else{showTab('gaps');window.scrollTo(0,0);}
   };
   let outcome;try{outcome=Store.save(client,true);}catch(error){finish(false);return;}if(outcome&&typeof outcome.then==='function')outcome.then(finish,()=>finish(false));else finish(outcome!==false);
 
