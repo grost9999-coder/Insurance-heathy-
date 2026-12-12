@@ -10,5 +10,5 @@ Pod::Spec.new do |s|
   s.ios.deployment_target = '13.0'
   s.swift_version = '5.1'
   s.dependency 'Capacitor', '~> 6.0'
-  s.frameworks = 'Vision', 'UIKit'
+  s.frameworks = 'Vision', 'UIKit', 'PDFKit', 'ImageIO'
 end

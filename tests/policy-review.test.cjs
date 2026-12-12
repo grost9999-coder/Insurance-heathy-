@@ -43,3 +43,5 @@ test('summary table flags blank, insufficient and covered at a glance',()=>{
  assert.strictEqual(r.summary.find(s=>s.key==='annuityMonthly').status,'待確認');
  assert.ok(r.summaryCounts['空白']>=3);
 });
+
+test('confirmed needs use complete evidence and report budget without treating incomplete rider evidence as a full gap',()=>{const c={assume:{},needs:{confirmed:true,hospital:3000,budget:30000},policies:[{id:'a',freq:'年繳',riders:[{prem:23000}],cov:{hospDaily:[1500]},covEvidence:{hospDaily:{complete:false}}}]};let r=PolicyReview.build(c);assert.equal(r.needGaps[0].gap,null);assert.equal(r.budgetRemaining,7000);c.policies[0].covEvidence.hospDaily.complete=true;r=PolicyReview.build(c);assert.equal(r.needGaps[0].gap,1500);assert.ok(r.recommendations.some(x=>x.gap===1500));c.policies[0].riders[0].prem=null;assert.equal(PolicyReview.build(c).budgetRemaining,null);});

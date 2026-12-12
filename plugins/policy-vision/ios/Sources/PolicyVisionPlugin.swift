@@ -2,6 +2,7 @@ import Capacitor
 import Vision
 import UIKit
 import ImageIO
+import PDFKit
 
 @objc(PolicyVisionPlugin)
 public class PolicyVisionPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -9,7 +10,8 @@ public class PolicyVisionPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "PolicyVision"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "recognize", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "isSupported", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "isSupported", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readTerms", returnType: CAPPluginReturnPromise)
     ]
 
     @objc func isSupported(_ call: CAPPluginCall) {
@@ -66,6 +68,89 @@ public class PolicyVisionPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.reject("本機文字辨識失敗，請重新拍攝或重試。", nil, error)
                 }
             }
+        }
+    }
+}
+
+extension PolicyVisionPlugin {
+    @objc func readTerms(_ call: CAPPluginCall) {
+        if let encoded = call.getString("base64"), encoded.count <= 17_000_000,
+           let data = Data(base64Encoded: encoded), data.count <= 12 * 1024 * 1024 {
+            DispatchQueue.global(qos: .userInitiated).async { self.extractTerms(data, source: "本機檔案", call: call) }
+            return
+        }
+        guard let value = call.getString("url"), let url = URL(string: value),
+              url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
+              let host = url.host, !host.isEmpty else { call.reject("請選擇有效 PDF，或公開 HTTPS 條款網址。"); return }
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 25
+        config.timeoutIntervalForResource = 30
+        config.httpCookieStorage = nil
+        let session = URLSession(configuration: config)
+        session.dataTask(with: url) { data, response, error in
+            defer { session.finishTasksAndInvalidate() }
+            guard error == nil, let response = response as? HTTPURLResponse,
+                  (200...299).contains(response.statusCode), response.url?.scheme == "https",
+                  let data = data, data.count <= 12 * 1024 * 1024 else {
+                call.reject("無法下載條款或檔案超過 12 MB；可下載 PDF 後從本機匯入。")
+                return
+            }
+            self.extractTerms(data, source: response.url?.absoluteString ?? value, call: call)
+        }.resume()
+    }
+    private func extractTerms(_ data: Data, source: String, call: CAPPluginCall) {
+        autoreleasepool {
+            if data.starts(with: Data("%PDF-".utf8)) {
+                guard let document = PDFDocument(data: data), !document.isLocked,
+                      document.pageCount > 0, document.pageCount <= 80 else {
+                    call.reject("PDF 無法讀取、已加密或超過 80 頁，請分份匯入。")
+                    return
+                }
+                var pages: [String] = [], scanned = 0, warnings: [String] = []
+                for n in 0..<document.pageCount {
+                    guard let page = document.page(at: n) else { continue }
+                    var text = page.string ?? ""
+                    if text.trimmingCharacters(in: .whitespacesAndNewlines).count < 15 {
+                        if scanned < 8 {
+                            scanned += 1
+                            if let image = page.thumbnail(of: CGSize(width: 1800, height: 2400), for: .mediaBox).cgImage {
+                                let request = VNRecognizeTextRequest()
+                                request.recognitionLevel = .accurate
+                                request.recognitionLanguages = ["zh-Hant", "en-US"]
+                                request.usesLanguageCorrection = false
+                                do {
+                                    try VNImageRequestHandler(cgImage: image, orientation: .up).perform([request])
+                                    text = (request.results ?? []).sorted { $0.boundingBox.midY > $1.boundingBox.midY }
+                                        .compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+                                } catch { warnings.append("第 \(n + 1) 頁掃描辨識失敗") }
+                            }
+                        } else { warnings.append("第 \(n + 1) 頁為掃描頁，已超過單次 8 頁掃描辨識限制") }
+                    }
+                    pages.append("【第 \(n + 1) 頁】\n" + text)
+                }
+                let text = pages.joined(separator: "\n")
+                guard text.count <= 300_000 else { call.reject("文字超過 30 萬字，請分份匯入。"); return }
+                call.resolve(["text": text, "source": source, "links": [], "pages": document.pageCount, "warnings": warnings])
+                return
+            }
+            guard var html = String(data: data, encoding: .utf8), html.count <= 1_000_000 else {
+                call.reject("來源不是可讀 PDF 或 UTF-8 網頁，請改用條款檔案。")
+                return
+            }
+            var links: [[String: String]] = []
+            if let regex = try? NSRegularExpression(pattern: "href=[\"']([^\"']+\\.pdf(?:[^\"']*)?)[\"']", options: .caseInsensitive) {
+                let ns = html as NSString
+                for match in regex.matches(in: html, range: NSRange(location: 0, length: ns.length)).prefix(30) {
+                    let ref = ns.substring(with: match.range(at: 1)).replacingOccurrences(of: "&amp;", with: "&")
+                    if let url = URL(string: ref, relativeTo: URL(string: source))?.absoluteURL, url.scheme == "https" {
+                        links.append(["title": "網頁中的 PDF 條款候選", "url": url.absoluteString])
+                    }
+                }
+            }
+            html = html.replacingOccurrences(of: "(?is)<(script|style)[^>]*>.*?</\\1>", with: "", options: .regularExpression)
+            html = html.replacingOccurrences(of: "(?i)</?(?:p|div|br|tr|h[1-6])[^>]*>", with: "\n", options: .regularExpression)
+            html = html.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+            call.resolve(["text": String(html.prefix(300_000)), "source": source, "links": links, "isHtml": true])
         }
     }
 }

@@ -6,10 +6,12 @@
     "@capacitor/cli": "^6.0.0",
     "@capacitor/core": "^6.0.0",
     "@capacitor/ios": "^6.0.0",
+    "pdfjs-dist": "4.10.38",
     "policy-vision": "file:plugins/policy-vision"
   },
   "scripts": {
-    "test": "node --test tests/*.test.cjs"
+    "test": "node --test tests/*.test.cjs",
+    "postinstall": "node scripts/copy-pdf-runtime.cjs"
   },
   "devDependencies": {
     "jsdom": "^26.1.0"
