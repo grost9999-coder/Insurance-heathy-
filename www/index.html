@@ -8,6 +8,11 @@
 body{margin:0;font-size:14px}
 img{max-width:100%}
 [hidden]{display:none!important}
+.catalog-suggestions{display:grid;gap:6px;max-height:320px;overflow:auto;overflow-wrap:anywhere;grid-column:1/-1;min-width:0}
+.catalog-suggestions button{text-align:left;white-space:normal;overflow-wrap:anywhere;width:100%;font-size:14px}
+.catalog-suggestions:empty{display:none}
+#product-directory input,#addform input{min-width:0;max-width:100%;box-sizing:border-box}
+@media(max-width:480px){#product-directory .addform,#addform{grid-template-columns:minmax(0,1fr)}}
 </style>
 <title>保單健檢</title>
 <style>
@@ -137,7 +142,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
   .edit .row.one{grid-template-columns:1fr}
   .stat b{font-size:15px}
 }
-.addform{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+.addform{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;margin-top:10px}
 .addform label,.field{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted);min-width:0}
 .chart-wrap{overflow-x:auto}
 .chart{width:100%;height:auto;display:block;min-width:420px}
@@ -243,6 +248,11 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
 
 .row-inline input{width:auto}
 @media (prefers-reduced-motion:no-preference){ .g-fill{transition:stroke-dashoffset .5s ease} .bar i{transition:width .4s ease} }
+.catalog-suggestions{display:grid;gap:6px;max-height:320px;overflow:auto;overflow-wrap:anywhere;grid-column:1/-1;min-width:0}
+.catalog-suggestions button{text-align:left;white-space:normal;overflow-wrap:anywhere;width:100%;font-size:14px}
+.catalog-suggestions:empty{display:none}
+#product-directory input,#addform input{min-width:0;max-width:100%;box-sizing:border-box}
+@media(max-width:480px){#product-directory .addform,#addform{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -1351,10 +1361,13 @@ function productCard(p){
   for(const [label,url]of [['原表條款／參考連結',p.termsUrl],['商品詳細頁',p.detailUrl]])if(/^https?:\/\//i.test(url)){const a=document.createElement('a');a.textContent=label+' ';a.href=url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
   return card;
 }
-$('#catalog-search').addEventListener('click',async()=>{
+async function searchDirectory(){
+ const generation=++directoryGeneration;
  const btn=$('#catalog-search'),status=$('#catalog-status');btn.disabled=true;status.textContent='載入商品目錄…';$('#catalog-results').replaceChildren();
- try{const data=await PolicyCatalog.load(),results=PolicyCatalog.search(data,{query:$('#catalog-query').value,company:$('#catalog-company').value,limit:20});status.textContent=results.length?'顯示前 '+results.length+' 筆候選；不同版本請逐筆核對。':'沒有找到相符商品；可縮短名稱或核對公司。目錄未完整收錄。';for(const p of results)$('#catalog-results').append(productCard(p));}catch(e){status.textContent=e.message;}finally{btn.disabled=false;}
-});
+ try{const data=await PolicyCatalog.load();if(generation!==directoryGeneration)return;const results=PolicyCatalog.search(data,{query:$('#catalog-query').value,company:$('#catalog-company').value,limit:20});status.textContent=results.length?'顯示前 '+results.length+' 筆候選；不同版本請逐筆核對。':'沒有找到相符商品；可縮短名稱或核對公司。目錄未完整收錄。';for(const p of results)$('#catalog-results').append(productCard(p));}catch(e){if(generation===directoryGeneration)status.textContent=e.message;}finally{if(generation===directoryGeneration)btn.disabled=false;}
+}
+let directoryGeneration=0;
+$('#catalog-search').addEventListener('click',searchDirectory);
 async function matchOcrProducts(){
  const draft=ocrDraft,generation=++catalogGeneration;if(!draft)return;
  const status=$('#ocr-catalog-status'),box=$('#ocr-catalog-results');box.replaceChildren();status.textContent='比對商品目錄中…';
@@ -1372,6 +1385,31 @@ async function matchOcrProducts(){
  }catch(e){if(generation===catalogGeneration&&ocrDraft===draft)status.textContent=e.message;}
 }
 $('#ocr-catalog-match').addEventListener('click',()=>{captureOcrDraft();matchOcrProducts();});
+// Custom suggestion buttons work in WKWebView as well as desktop browsers.
+function liveInput(input,callback){let timer;input.addEventListener('input',e=>{clearTimeout(timer);if(!e.isComposing)timer=setTimeout(callback,180);});input.addEventListener('compositionend',()=>{clearTimeout(timer);timer=setTimeout(callback,180);});}
+function suggestionBox(input,id){const box=document.createElement('div');box.id=id;box.className='catalog-suggestions';box.setAttribute('aria-live','polite');input.closest('label').after(box);return box;}
+function bindCompany(id,onPick){const input=$('#'+id),box=suggestionBox(input,id+'-suggestions');let sequence=0;
+ const update=async()=>{const current=++sequence,query=input.value.trim();box.replaceChildren();if(query.length<1)return;
+  try{const data=await PolicyCatalog.load();if(current!==sequence||input.value.trim()!==query)return;const names=PolicyCatalog.companies(data,query);for(const name of names){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=name;b.addEventListener('click',()=>{sequence++;input.value=name;box.replaceChildren();onPick?.();});box.append(b);}}catch(e){if(current===sequence)box.textContent=e.message;}
+ };liveInput(input,update);input.addEventListener('focus',update);
+}
+let manualProduct=null;
+const manualBox=suggestionBox($('#np-name'),'np-product-suggestions');let manualSequence=0;
+async function suggestManual(){const sequence=++manualSequence,query=$('#np-name').value.trim(),company=$('#np-insurer').value.trim();manualBox.replaceChildren();if(query.length<2)return;
+ try{const data=await PolicyCatalog.load();if(sequence!==manualSequence||query!==$('#np-name').value.trim()||company!==$('#np-insurer').value.trim())return;
+ const results=PolicyCatalog.search(data,{query,company,limit:8});if(!results.length){manualBox.textContent='未找到候選，可繼續手動填寫。';return;}
+ for(const p of results){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=p.company+' · '+p.name+' · '+(p.code||'代號未提供')+' · '+(p.document||p.saleDate||'版本日期未提供');b.addEventListener('click',()=>{$('#np-insurer').value=p.company;$('#np-name').value=p.name;manualProduct=p;manualSequence++;manualBox.replaceChildren();$('#np-insurer-suggestions').replaceChildren();});manualBox.append(b);}
+ }catch(e){if(sequence===manualSequence)manualBox.textContent=e.message;}
+}
+liveInput($('#np-name'),()=>{manualProduct=null;suggestManual();});liveInput($('#np-insurer'),()=>{manualProduct=null;suggestManual();});
+$('#addform').addEventListener('reset',()=>{manualProduct=null;manualSequence++;manualBox.replaceChildren();$('#np-insurer-suggestions').replaceChildren();});
+bindCompany('np-insurer',()=>{manualProduct=null;suggestManual();});
+bindCompany('catalog-company',searchDirectory);
+bindCompany('ocr-insurer',()=>{captureOcrDraft();matchOcrProducts();});
+liveInput($('#catalog-query'),searchDirectory);liveInput($('#catalog-company'),searchDirectory);
+liveInput($('#ocr-insurer'),()=>{captureOcrDraft();matchOcrProducts();});liveInput($('#ocr-name'),()=>{captureOcrDraft();matchOcrProducts();});
+let riderMatchTimer;$('#ocr-riders').addEventListener('input',e=>{if(!e.target.matches('[data-ocr-rider-name]')||e.isComposing)return;clearTimeout(riderMatchTimer);riderMatchTimer=setTimeout(()=>{captureOcrDraft();matchOcrProducts();},180);});
+
 
 /* ---- local multi-image OCR and policy draft ---- */
 const OCR_FIELDS=FIELDS.map(f=>[f.k,f.n]);
@@ -1619,6 +1657,7 @@ $('#addform').addEventListener('submit',e=>{
   const p={id:rid(),insurer:$('#np-insurer').value.trim(),no:$('#np-no').value.trim(),start:'',startY:null,
     freq:$('#np-freq').value,pay:'',payYears:null,
     riders:[{code:'',name:$('#np-name').value.trim(),cat:$('#np-cat').value,term:'',amt:'',prem,main:1}],cov:{},steps:null,notes:[]};
+  if(manualProduct&&manualProduct.name===p.riders[0].name&&manualProduct.company===p.insurer){p.riders[0].code=manualProduct.code;p.riders[0].productRef={id:manualProduct.id,company:manualProduct.company,name:manualProduct.name,code:manualProduct.code,document:manualProduct.document,saleDate:manualProduct.saleDate,rows:manualProduct.rows,source:manualProduct.source,confirmed:true};}
   CL.policies.push(p); OPEN.add(p.id); Store.save(CL);
   $('#addform').reset(); $('#addbox').open=false;
   renderPolicies(CL); updateWs();

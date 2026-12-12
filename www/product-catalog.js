@@ -6,10 +6,12 @@ const insurer=s=>norm(s).replace(/保險股份有限公司|股份有限公司|�
 const grams=s=>new Set(Array.from({length:Math.max(0,s.length-1)},(_,i)=>s.slice(i,i+2)));
 let pending,indexed;
 function index(data){return data.products.map(a=>{const p=Object.fromEntries(data.fields.map((k,i)=>[k,a[i]]));return {...p,_name:norm(p.name),_company:insurer(p.company),_code:norm(p.code)};});}
+function companyMatches(name,query){const c=insurer(query),n=insurer(name);return !c||n===c||(c.length>=2&&n.startsWith(c));}
+function companies(data,query=''){const q=norm(query);return [...new Set(data.products.map(p=>p[data.fields.indexOf('company')]))].filter(n=>!q||norm(n).includes(q)||companyMatches(n,query)).sort((a,b)=>a.localeCompare(b)).slice(0,12);}
 function search(data,{query='',company='',limit=12}={}){
  const q=norm(query),c=insurer(company);if(q.length<2)return [];
  const items=data===root.PolicyProductCatalogData?(indexed||(indexed=index(data))):index(data);const g=grams(q);
- return items.filter(p=>!c||p._company===c).map(p=>{
+ return items.filter(p=>companyMatches(p.company,company)).map(p=>{
  let score=0,reason='';
  if(p._code&&p._code===q){score=100;reason='代號相符';}
  else if(p._name===q){score=100;reason='名稱相符';}
@@ -24,5 +26,5 @@ function load(){
  if(pending)return pending;
  pending=new Promise((resolve,reject)=>{const s=root.document.createElement('script');s.src='product-catalog-data.js';const timeout=setTimeout(()=>{s.remove();pending=null;reject(new Error('商品目錄載入逾時，請重試。'));},30000);s.onload=()=>{clearTimeout(timeout);if(root.PolicyProductCatalogData)resolve(root.PolicyProductCatalogData);else{pending=null;reject(new Error('商品目錄格式不正確。'));}};s.onerror=()=>{clearTimeout(timeout);s.remove();pending=null;reject(new Error('商品目錄無法載入，請檢查檔案或網路後重試。'));};root.document.head.appendChild(s);});return pending;
 }
-return {norm,insurer,search,load};
+return {norm,insurer,companyMatches,companies,search,load};
 });
