@@ -42,7 +42,7 @@ function build(client){
  if(byKey.disIncome.complete&&byKey.ltcMonthly.complete&&byKey.disIncome.total+byKey.ltcMonthly.total===0)upsell.push({title:'補失能扶助／長照月給付',gap:null,direction:'長期無法工作時的每月現金流，依職業與健康狀況評估',talk:'醫療險賠的是醫療費，生活費要靠失能／長照月給付。'});
  const recommendations=upsell.map(u=>({title:u.title,reason:u.direction,gap:u.gap,action:u.talk+' 加保前確認健康告知、職業、既有保障與可負擔保費。'}));
  /* ---- 條款整理 ---- */
- const extractedRiders=policies.flatMap(p=>(p.riders||[]).map(r=>({company:p.insurer||'公司待補',policyNo:p.no||'號碼待補',name:r.name||'險種待補',code:r.code||'',main:!!r.main,listedAmount:r.amt||'',premium:r.prem,termsUrl:(r.productRef&&/^https?:\/\//i.test(r.productRef.termsUrl||''))?r.productRef.termsUrl:'',matched:!!r.productRef})));
+ const extractedRiders=policies.flatMap(p=>(p.riders||[]).map(r=>({company:p.insurer||'公司待補',policyNo:p.no||'號碼待補',name:r.name||'險種待補',code:r.code||'',main:!!r.main,listedAmount:r.amt||'',premium:r.prem,termsUrl:(r.productRef&&/^https?:\/\//i.test(r.productRef.termsUrl||''))?r.productRef.termsUrl:'',detailUrl:(r.productRef&&/^https?:\/\//i.test(r.productRef.detailUrl||''))?r.productRef.detailUrl:'',matched:!!r.productRef})));
  const terms=extractedRiders.map(r=>({...r,focus:focusOf(r.name)}));
  const reviewPoints=terms.map(r=>({name:r.name,company:r.company,focus:r.focus}));
  const knownAmountCount=policies.reduce((n,p)=>n+Object.values(p.cov||{}).filter(v=>Array.isArray(v)&&v[0]!=null&&Number.isFinite(v[0])).length,0);
@@ -68,8 +68,21 @@ function build(client){
   {when:true,title:'職業變更未申報',why:'職業等級提高未批註，意外險理賠可能依比例打折或拒賠。',check:'確認目前職業與保單登載一致，變更即辦批註。'}
  ];
  for(const r of riskPool){if(r.when&&riskCases.length<5)riskCases.push({title:r.title,why:r.why,check:r.check});}
+ /* ---- 客戶保單總表：一看就知道缺什麼 ---- */
+ const needGap={death:deathNeed?deathNeed.gap:null};
+ const summary=facts.map(f=>{
+  let status,gap=null;
+  if(!f.known.length)status='待確認';
+  else if(f.complete&&f.total===0)status='空白';
+  else if(needGap[f.key]>0){status='不足';gap=needGap[f.key];}
+  else if(f.missing)status='部分待確認';
+  else status='有保障';
+  return {key:f.key,name:f.name,unit:f.unit,total:f.known.length?f.total:null,status,gap,policies:f.known.length,missing:f.missing};
+ });
+ const summaryCounts={空白:0,不足:0,有保障:0,待確認:0,'部分待確認':0};
+ summary.forEach(s=>summaryCounts[s.status]++);
  const scenarios=policies.length?groups.filter(g=>g.example).map(g=>{const f=byKey[g.key];return {title:g.example,coverage:g.name,sources:f.known,verdict:'條款待核對，無法判定這份保單必賠或拒賠',possible:g.yes,notCovered:g.no,checks:['承保期間與契約效力','等待期及除外責任','診斷／事故與給付定義','給付限制、收據與申請文件']};}):[];
- return {policyCount:policies.length,extractedRiders,knownAmountCount,reviewPoints,facts,overview:facts,needs,terms,upsell,recommendations,missing,scenarios,claimCases:claimCases.slice(0,5),riskCases,next:policies.length?'請補拍保障給付表、住院醫療附約計劃表、手術倍數表與適用版本條款；加保前再確認健康告知、職業、既有保障及可負擔保費。':'先拍攝保單首頁、附約明細及保障給付頁。'};
+ return {summary,summaryCounts,policyCount:policies.length,extractedRiders,knownAmountCount,reviewPoints,facts,overview:facts,needs,terms,upsell,recommendations,missing,scenarios,claimCases:claimCases.slice(0,5),riskCases,next:policies.length?'請補拍保障給付表、住院醫療附約計劃表、手術倍數表與適用版本條款；加保前再確認健康告知、職業、既有保障及可負擔保費。':'先拍攝保單首頁、附約明細及保障給付頁。'};
 }
 return {build,evidence};
 });

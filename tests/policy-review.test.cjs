@@ -35,3 +35,11 @@ test('empty client does not throw and yields no invented amounts',()=>{
  assert.strictEqual(r.claimCases.length,0);
  assert.strictEqual(r.upsell.length,0);
 });
+test('summary table flags blank, insufficient and covered at a glance',()=>{
+ const r=PolicyReview.build(client);
+ assert.strictEqual(r.summary.find(s=>s.key==='cancerLump').status,'空白');
+ assert.strictEqual(r.summary.find(s=>s.key==='death').status,'空白');
+ assert.strictEqual(r.summary.find(s=>s.key==='hospDaily').status,'有保障');
+ assert.strictEqual(r.summary.find(s=>s.key==='annuityMonthly').status,'待確認');
+ assert.ok(r.summaryCounts['空白']>=3);
+});
