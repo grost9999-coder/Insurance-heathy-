@@ -338,7 +338,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
       </div>
     </section>
 
-    <section id="t-gaps" class="view" hidden><div id="gap-report" class="card gap-report" style="margin-top:18px"></div><div id="gap-chart" class="card" style="margin-top:14px"></div><div id="benefit-gaps"></div><div id="gaplist"></div></section>
+    <section id="t-gaps" class="view" hidden><div id="gap-advisor-review" class="card"></div><div id="gap-report" class="card gap-report" style="margin-top:18px"></div><div id="gap-chart" class="card" style="margin-top:14px"></div><div id="benefit-gaps"></div><div id="gaplist"></div></section>
 
     <section id="t-policies" class="view" hidden>
       <div id="prem" class="card" style="margin-top:18px"></div>
@@ -433,7 +433,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
     </section>
   </section>
 
-  <p class="foot">數字來自保單健檢報告，缺口為粗略估算，不是投保建議。實際保障內容以保單契約條款為準。</p>
+  <p id="report-runtime" class="foot"></p><p class="foot">數字來自保單健檢報告，缺口為粗略估算，不是投保建議。實際保障內容以保單契約條款為準。</p>
 </div>
 
 <script src="vendor/capacitor.js"></script>
@@ -1104,7 +1104,7 @@ function renderGapChart(R){
   $('#gap-chart').innerHTML='<h3>保障缺口分析</h3><p class="note" style="margin:2px 0 8px">每列顯示現有保障與估算目標；灰色底線代表目標，彩色代表已具備保障。估算僅供檢視，實際理賠依保單條款。</p><div class="gap-chart-list">'+list+'</div>';
 }
 function renderGaps(c,R){
-  if(!R.ready){$('#gap-report').textContent='資料待確認，暫不產生健檢分數與補強建議。請核對保單、補齊保障金額（確定無給付才填 0），並確認估算假設。';$('#gap-chart').innerHTML='';$('#gaplist').innerHTML='';return;}
+  if(!R.ready){$('#gap-report').textContent='目前不計算完整健檢分數。已讀內容、案例及待補資料列於上方；請核對保障金額並確認需求假設，再估算可量化的缺口。';$('#gap-chart').innerHTML='';$('#gaplist').innerHTML='';return;}
   renderGapReport(c,R); renderGapChart(R);
   const groups=['身故','醫療','重大傷病','失能與長照','意外'];
   $('#gaplist').innerHTML=groups.map(g=>{
@@ -1241,22 +1241,26 @@ function renderEvents(c){
     '<li><div class="y">民國'+e.y+'年<small>西元 '+(e.y+1911)+'</small></div><div>'+esc(e.text)+'</div></li>').join('');
 }
 function benefitHTML(c){
-  const groups=[...new Set(FIELDS.map(f=>f.group))].map(g=>[g,FIELDS.filter(f=>f.group===g).map(f=>f.k)]);
-  return '<h2>各項保障明細</h2><p class="note">依已確認欄位彙整，不受需求假設影響。日額與費用限額分開列示；合計僅供盤點，不代表可同時理賠。空白保留待確認，確定無給付才填 0。</p>'+groups.map(([name,keys])=>'<div class="card"><h3>'+name+'</h3>'+keys.map(k=>{
-    const f=FIELDS.find(x=>x.k===k),known=c.policies.filter(p=>Number.isFinite(p.cov?.[k]?.[0])),missing=c.policies.length-known.length;
-    const lo=known.reduce((n,p)=>n+p.cov[k][0],0),hi=known.reduce((n,p)=>n+(p.cov[k][1]??p.cov[k][0]),0);
-    const unit=f.u==='day'?' 元／日':f.u==='month'?' 元／月':['year','yearlimit'].includes(f.u)?' 元／年':f.u==='each'?' 元／次':' 元';
-    const value=f.u==='threshold'&&known.length?known.map(p=>nf(p.cov[k][0])+' 元').join('、')+'（各保單分列，不加總）':known.length?(lo===0&&hi===0?'已確認 0'+unit:nf(lo)+(hi!==lo?'～'+nf(hi):'')+unit):'待確認';
-    return '<div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>'+esc(f.n)+'</b><p class="num">'+value+'</p><p class="note">'+(known.length?'已確認 '+known.length+' 張保單'+(missing?'；另 '+missing+' 張待確認':''):c.policies.length?'尚未填入確認金額':'尚未匯入保單')+'</p>'+ (known.length?'<details><summary>檢視來源保單</summary>'+known.map(p=>'<p>'+esc(p.insurer||'未填公司')+' · '+esc(p.riders?.find(r=>r.main)?.name||'未填主約')+'：'+nf(p.cov[k][0])+unit+'</p>').join('')+'</details>':'')+'</div>';
-  }).join('')+'</div>').join('');
+ const knownField=f=>c.policies.some(p=>Number.isFinite(p.cov?.[f.k]?.[0]));
+ function row(f){const k=f.k,known=c.policies.filter(p=>Number.isFinite(p.cov?.[k]?.[0])),missing=c.policies.length-known.length;
+  const lo=known.reduce((n,p)=>n+p.cov[k][0],0),hi=known.reduce((n,p)=>n+(p.cov[k][1]??p.cov[k][0]),0),unit=f.u==='day'?' 元／日':f.u==='month'?' 元／月':['year','yearlimit'].includes(f.u)?' 元／年':f.u==='each'?' 元／次':' 元';
+  const value=f.u==='threshold'&&known.length?known.map(p=>nf(p.cov[k][0])+' 元').join('、')+'（各保單分列，不加總）':known.length?(lo===0&&hi===0?'已確認 0'+unit:nf(lo)+(hi!==lo?'～'+nf(hi):'')+unit):'待確認';
+  return '<div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>'+esc(f.n)+'</b><p class="num">'+value+'</p><p class="note">'+(known.length?'已確認 '+known.length+' 張保單'+(missing?'；另 '+missing+' 張待確認':''):c.policies.length?'尚未填入確認金額':'尚未匯入保單')+'</p>'+(known.length?'<details><summary>檢視來源保單</summary>'+known.map(p=>'<p>'+esc(p.insurer||'未填公司')+' · '+esc(p.riders?.find(r=>r.main)?.name||'未填主約')+'：'+nf(p.cov[k][0])+unit+'</p>').join('')+'</details>':'')+'</div>';
+ }
+ const groups=[...new Set(FIELDS.map(f=>f.group))],known=FIELDS.filter(knownField),unknown=FIELDS.filter(f=>!knownField(f));
+ return '<h2>各項保障明細</h2><p class="note">已讀 '+known.length+' 項金額，另 '+unknown.length+' 項尚待確認。空白不等於 0；合計僅供盤點，不代表可同時理賠。</p>'+groups.map(g=>{const fields=known.filter(f=>f.group===g);return fields.length?'<div class="card"><h3>'+esc(g)+'</h3>'+fields.map(row).join('')+'</div>':'';}).join('')+(unknown.length?'<details class="card"><summary>待補保障欄位（'+unknown.length+' 項，點此展開）</summary>'+groups.map(g=>{const fields=unknown.filter(f=>f.group===g);return fields.length?'<h3>'+esc(g)+'</h3>'+fields.map(row).join(''):'';}).join('')+'</details>':'');
 }
 function renderAdvisorReview(c){
- const host=$('#advisor-review');if(!window.PolicyReview){host.textContent='';return;}const report=PolicyReview.build(c);
+ const hosts=[$('#advisor-review'),$('#gap-advisor-review')];if(!window.PolicyReview){hosts.forEach(h=>h.textContent='健檢引擎未載入，請重新開啟 App 或更新版本；保單資料仍保留。');return;}const host=hosts[0],report=PolicyReview.build(c);
  const facts=report.facts.filter(f=>f.known.length).map(f=>'<li>'+esc(f.name)+'：'+nf(f.total)+' '+esc(f.unit)+(f.missing?'（另 '+f.missing+' 張待確認）':'')+'<details><summary>資料來源</summary>'+f.known.map(p=>'<p>'+esc(p.company)+' · '+esc(p.policyNo)+' · '+esc(p.value.join('～'))+'</p>').join('')+'</details></li>').join('');
- host.innerHTML='<h3>保單健檢重點</h3><p>已建檔 '+report.policyCount+' 張；已讀金額與未讀項目分開呈現。表列金額合計供盤點，各保單限額與給付條件須分別核對，不代表可同時全額申領。</p>'+(facts?'<ul>'+facts+'</ul>':'<p>尚未取得可核對的保障金額；已建檔的險種名稱不等於理賠給付。</p>')+'<h3>加保方向與待補資料</h3>'+(report.recommendations.length?'<ul>'+report.recommendations.map(r=>'<li><b>'+esc(r.title)+'</b>'+(r.gap!==null?' · 估算缺口 '+nf(r.gap)+' 元':'')+'<p>'+esc(r.reason)+'。'+esc(r.action)+'</p></li>').join('')+'</ul>':'<p>目前資料不足以產生具體加保額度；先補齊缺漏保障及確認需求假設。</p>')+'<p>'+esc(report.next)+'</p>'+(report.missing.length?'<p>待補：'+esc(report.missing.join('、'))+'</p>':'')+'<details><summary>可能給付／可能不給付的情境案例</summary><p>以下為討論情境，條款尚未核對，不代表實際理賠結論。未查得保障不等於沒有保障。</p>'+report.scenarios.map(x=>'<section><h4>'+esc(x.title)+'</h4><p>'+esc(x.verdict)+'</p><p>可能給付條件：'+esc(x.possible)+'</p><p>可能不給付條件：'+esc(x.notCovered)+'</p><p>本次對應資料：'+(x.sources.length?x.sources.map(p=>esc(p.company)+' · '+esc(p.policyNo)).join('、'):'尚未讀到此類保障，無法判定有無承保')+'</p><p>須核對：'+esc(x.checks.join('、'))+'</p></section>').join('')+'</details>';
+ host.innerHTML='<p class="note">健檢報告 3.1</p><h3>保單健檢重點</h3><p>已建檔 '+report.policyCount+' 張，辨識到 '+report.extractedRiders.length+' 項險種、'+report.knownAmountCount+' 項給付金額。表列金額合計供盤點，各保單限額與給付條件須分別核對，不代表可同時全額申領。</p>'+(report.scenarios.length?'<button class="btn" type="button" data-review-cases-jump>查看 '+report.scenarios.length+' 個理賠情境案例</button>':'')+(facts?'<ul>'+facts+'</ul>':'<p><b>已匯入基本資料，但還沒有讀到給付金額。</b>若原圖只有保額／計劃與保費，還需要保障給付頁；若原圖已有金額，請核對辨識原文或直接補正。</p>')+(report.extractedRiders.length?'<details open><summary>已辨識的保單內容</summary>'+report.extractedRiders.map(r=>'<p><b>'+esc(r.company)+' · '+esc(r.name)+'</b><br>'+esc([r.policyNo,r.code,r.listedAmount?'表列保額／計劃 '+r.listedAmount:'',r.premium!=null?'每期保費 '+nf(r.premium)+' 元':'保費待補'].filter(Boolean).join(' · '))+'</p>').join('')+'</details>':'')+(!RO&&report.policyCount?'<div class="actions"><button class="btn" type="button" data-review-photo>補拍／追加給付明細</button><button class="btn" type="button" data-review-edit>檢視並補正這些保單</button></div>':'')+(report.reviewPoints.length?'<h3>依險種名稱整理的核對重點</h3><p>以下只依名稱提示核對方向，尚未確認各項給付。</p><ul>'+report.reviewPoints.map(r=>'<li><b>'+esc(r.company)+' · '+esc(r.name)+'</b><p>'+esc(r.focus)+'</p></li>').join('')+'</ul>':'')+'<h3>加保方向與待補資料</h3>'+(report.recommendations.length?'<ul>'+report.recommendations.map(r=>'<li><b>'+esc(r.title)+'</b>'+(r.gap!==null?' · 估算缺口 '+nf(r.gap)+' 元':'')+'<p>'+esc(r.reason)+'。'+esc(r.action)+'</p></li>').join('')+'</ul>':'<p>目前資料不足以產生具體加保額度；先補齊缺漏保障及確認需求假設。</p>')+'<p>'+esc(report.next)+'</p>'+(report.missing.length?'<p>待補：'+esc(report.missing.join('、'))+'</p>':'')+'<section data-review-cases><h3>可能給付／可能不給付的情境案例</h3><p>以下為討論情境，條款尚未核對，不代表實際理賠結論。未查得保障不等於沒有保障。</p>'+report.scenarios.map(x=>'<section><h4>'+esc(x.title)+'</h4><p>'+esc(x.verdict)+'</p><p>可能給付條件：'+esc(x.possible)+'</p><p>可能不給付條件：'+esc(x.notCovered)+'</p><p>本次對應資料：'+(x.sources.length?x.sources.map(p=>esc(p.company)+' · '+esc(p.policyNo)).join('、'):'尚未讀到此類保障，無法判定有無承保')+'</p><p>須核對：'+esc(x.checks.join('、'))+'</p></section>').join('')+'</section>';
+ hosts[1].innerHTML=host.innerHTML;
 }
+
+document.addEventListener('click',e=>{const b=e.target.closest('[data-review-photo],[data-review-edit],[data-review-cases-jump]');if(!b||!CL)return;if(b.hasAttribute('data-review-cases-jump')){b.closest('.card')?.querySelector('[data-review-cases]')?.scrollIntoView?.({block:'start'});return;}if(RO)return;showTab('policies');if(b.hasAttribute('data-review-photo')){$('#ref').scrollIntoView?.({block:'start'});}else{CL.policies.forEach(p=>OPEN.add(p.id));renderPolicies(CL);$('#pol-list').scrollIntoView?.({block:'start'});}});
 function updateWs(){
   if(!CL) return;
+  $('#report-runtime').textContent='健檢報告 3.1 · 程式版本 '+(window.PolicyBuildInfo?.revision||'未標示')+' · '+(window.PolicyReview?'案例引擎已載入':'案例引擎未載入');
   renderAdvisorReview(CL);
   const details='<p class="note">已建檔 '+CL.policies.length+' 張保單。未知金額保留待確認。</p>'+benefitHTML(CL);$('#benefit-overview').innerHTML=details;$('#benefit-gaps').innerHTML=details;
   const R=compute(CL);
@@ -1294,6 +1298,7 @@ function showTab(t){
   TAB=t;
   TABS.forEach(k=>{ $('#t-'+k).hidden=(k!==t); });
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
+  document.querySelector('.tabs')?.scrollIntoView?.({block:'start'});
 }
 function openClient(c,ro){
   CL=c; RO=!!ro;$('#import-summary').hidden=true;
