@@ -57,13 +57,31 @@
     if(draft.prem===null&&known.length===draft.riders.length&&known.length)draft.prem=known.reduce((s,r)=>s+r.prem,0);
     if(draft.prem!==null&&known.length&&known.reduce((s,r)=>s+r.prem,0)!==draft.prem)draft.warnings.push('表列險種保費與合計不一致，請逐項核對後匯入。');
     // Only explicit benefit labels are mapped: insured amount or a plan is not a benefit limit.
-    const aliases={death:'一般身故|身故保險金',accDeath:'意外身故',hospDaily:'疾病住院日額|醫療住院日額|住院日額',accHosp:'意外住院日額',cancerHosp:'癌症住院日額',hospSurgery:'疾病住院手術',outSurgery:'疾病門診手術',accSurgery:'意外手術',cancerSurgery:'癌症手術',cancerChemo:'癌症化學治療',cancerRadio:'癌症放射治療',cancerTarget:'癌症標靶治療',roomDiff:'病房費差額',medExp:'醫療雜費',surgery:'手術給付',major:'重大疾病一次金|重大傷病一次金',cancerLump:'癌症一次金',accMed:'意外醫療限額'};
-    for(const [k,label]of Object.entries(aliases)){const m=t.match(new RegExp('(?:^|\\n)(?:'+label+')\\s*[:]?\\s*([\\d,]+(?:萬|千)?)(?:元)?(?:\\s|$)'));if(m)draft.cov[k]=[amount(m[1])];}
+    draft.cov=benefits(t);
     if(!draft.no)draft.warnings.push('未讀到保單號碼，請補填以避免重複建檔。');
     if(draft.riders.some(r=>r.prem===null))draft.warnings.push('部分險種保費未讀到，未知值保留空白，請核對後補填。');
     if(!draft.riders.length)draft.warnings.push('未讀到險種，請核對原文或重新拍攝。');
     return draft;
   }
+  // Only explicit benefit labels qualify. A product insured amount/plan is never substituted.
+  function benefits(text,fields=[]){
+    const aliases={death:['一般身故','一般身故保險金','身故保險金'],accDeath:['意外身故','意外身故保險金'],cancerDeath:['癌症身故'],hospDaily:['疾病住院日額','醫療住院日額','住院日額'],accHosp:['意外住院日額'],cancerHosp:['癌症住院日額'],medExp:['醫療雜費','醫療雜費限額','住院醫療雜費限額'],roomDiff:['病房費差額','住院病房費差額'],hospSurgery:['疾病住院手術'],outSurgery:['疾病門診手術'],accSurgery:['意外手術'],cancerSurgery:['癌症手術'],cancerChemo:['癌症化學治療'],cancerRadio:['癌症放射治療'],cancerTarget:['癌症標靶治療'],surgery:['手術給付'],major:['重大疾病一次金'],criticalIllness:['重大傷病一次金'],cancerLump:['癌症一次金'],accMed:['意外醫療限額','意外傷害醫療限額']};
+    for(const f of fields){const name=f.n.replace(/[（(].*$/,'').trim();(aliases[f.k]||=[]).push(name);}
+    const labels=Object.entries(aliases).flatMap(([key,names])=>[...new Set(names)].map(name=>({key,name}))).sort((a,b)=>b.name.length-a.name.length);
+    const lines=normalize(text).split('\n').map(s=>s.trim()).filter(Boolean),out={},conflicts=new Set();
+    const number='\\d[\\d,]*(?:\\.\\d+)?\\s*(?:萬|千)?(?:元)?';
+    for(let i=0;i<lines.length;i++)for(const {key,name}of labels){
+      const escaped=name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+      const hit=lines[i].match(new RegExp('^(?:[•·]\\s*)?'+escaped+'\\s*(?:[（(][^）)]*[）)])?\\s*:?\\s*(.*)$'));
+      if(!hit)continue;
+      let value=hit[1].trim();if(!value&&lines[i+1])value=lines[i+1];
+      const m=value.match(new RegExp('^('+number+')(?:\\s*(?:~|～|至|–|—|-)\\s*('+number+'))?\\s*(?:(?:元)?(?:[／/]\\s*(?:日|天|次|月|年)|每(?:日|天|次|月|年)))?\\s*$'));
+      if(m){const lo=amount(m[1]),hi=m[2]?amount(m[2]):null;if(lo!==null&&(hi===null||hi>=lo)){const values=hi===null?[lo]:[lo,hi];if(!conflicts.has(key)){if(!out[key])out[key]=values;else if(JSON.stringify(out[key])!==JSON.stringify(values)){delete out[key];conflicts.add(key);}}}}
+      break;
+    }
+    return out;
+  }
+
   function pages(text){return String(text).split(/【圖片[^\n]*】\n/).map(s=>s.trim()).filter(Boolean).map(raw=>({...parse(raw),raw}));}
   function merge(existing,incoming){
     const out=JSON.parse(JSON.stringify(existing));
@@ -77,5 +95,5 @@
     return out;
   }
   function quality(text){const d=parse(text);return (d.no?3:0)+(d.insurer?1:0)+(d.start?1:0)+(d.type==='endorsement'?3:0)+d.riders.length+d.riders.filter(r=>r.prem!==null).length*2;}
-  return {normalize,key,amount,parse,pages,merge,quality};
+  return {normalize,key,amount,parse,pages,merge,quality,benefits};
 });

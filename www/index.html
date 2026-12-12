@@ -321,7 +321,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
     <section id="t-overview" class="view">
       <div id="hero" class="card hero"></div>
       <div id="stats" class="stats"></div>
-      <div id="benefit-overview"></div><h2>優先補強</h2>
+      <div id="advisor-review" class="card"></div><div id="benefit-overview"></div><h2>優先補強</h2>
       <ol id="prio" class="prio"></ol>
       <h2>檢視重點</h2>
       <ul id="finds" class="finds"></ul>
@@ -366,8 +366,9 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
           <h3 style="font-size:14px;margin-top:14px">自動辨識的險種（請核對名稱與分類）</h3>
           <p class="note" style="margin:2px 0 6px">OCR 依商品文字推測主約／附約及醫療、意外或壽險分類；辨識不確定時請自行更正。</p>
           <div id="ocr-riders"></div><button id="ocr-catalog-match" class="btn" type="button">比對險種商品目錄</button><p id="ocr-catalog-status" role="status"></p><div id="ocr-catalog-results"></div><button id="ocr-add-rider" class="btn" type="button">補上險種</button>
-          <div id="ocr-covs"></div>
+          <details id="ocr-covs-details"><summary>核對保障金額（未讀到可留空）</summary><div id="ocr-covs"></div></details>
           <details id="ocr-raw-details" style="margin-top:10px"><summary>檢視／修正 OCR 原文</summary><textarea id="ocr-text" rows="8" style="width:100%;margin-top:8px"></textarea></details>
+          <p id="ocr-import-result" class="status" role="alert" tabindex="-1"></p><label class="note"><input id="ocr-save-incomplete" type="checkbox"> 保單號碼未辨識，先儲存待補資料（不與其他無號碼保單合併）</label>
           <div class="actions"><button id="ocr-reparse" class="btn" type="button">依修正原文重新整理</button><button id="ocr-import" class="btn primary" type="button">確認匯入此份文件</button><button id="ocr-cancel" class="btn" type="button">取消</button></div>
         </div>
       </div>
@@ -376,7 +377,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
 <div class="addform"><label>公司（可留空）<input id="catalog-company" placeholder="例如：南山人壽"></label><label>商品名稱或代號<input id="catalog-query" placeholder="輸入名稱或代號，例如：真獻情"></label></div>
 <p class="note" id="catalog-release">即時篩選 2.1 · 選公司後可瀏覽全部已收錄商品</p>
 <button id="catalog-search" class="btn" type="button">搜尋商品</button><p id="catalog-status" role="status"></p><div id="catalog-results"></div></details>
-<div id="pol-list"></div>
+<p id="import-summary" class="card status" role="status" hidden></p><div id="pol-list"></div>
       <details class="card pol" id="addbox">
         <summary style="cursor:pointer;font-weight:700">手動新增保單</summary>
         <form id="addform" class="addform" autocomplete="off">
@@ -438,6 +439,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
 <script src="vendor/capacitor.js"></script>
 <script src="ocr-image.js"></script>
 <script src="policy-ocr.js"></script>
+<script src="policy-review.js"></script>
 <script src="product-catalog.js"></script>
 <script src="build-info.js"></script>
 <script>
@@ -893,19 +895,19 @@ const Store={
     const next=list.map(c=>{ const o=byId[c.id]; return (o&&(o.updated||0)>=(c.updated||0))?o:c; });
     this.clients=next;
   },
-  persistLocal(){ try{ localStorage.setItem(LS_KEY,JSON.stringify(this.clients)); }catch(e){} },
+  persistLocal(){try{localStorage.setItem(LS_KEY,JSON.stringify(this.clients));return true;}catch(e){this.ping('err');return false;}},
   save(c,now){
     c.updated=Date.now();
     if(!this.clients.includes(c)) this.clients.push(c);
-    if(this.mode==='local'){ this.persistLocal(); this.ping('ok'); return; }
+    if(this.mode==='local'){const ok=this.persistLocal();this.ping(ok?'ok':'err');return ok;}
     clearTimeout(this.timers[c.id]);
     this.ping('wait');
-    const run=()=>{ this.col.doc('c_'+c.id).set({json:JSON.stringify(c)}).then(()=>this.ping('ok')).catch(()=>this.ping('err')); };
-    if(now) run(); else this.timers[c.id]=setTimeout(run,700);
+    const run=()=>this.col.doc('c_'+c.id).set({json:JSON.stringify(c)}).then(()=>{this.ping('ok');return true;}).catch(()=>{this.ping('err');return false;});
+    if(now)return run();else this.timers[c.id]=setTimeout(run,700);
   },
   flush(c){
     if(this.mode==='db'){ clearTimeout(this.timers[c.id]); this.ping('wait'); this.col.doc('c_'+c.id).set({json:JSON.stringify(c)}).then(()=>this.ping('ok')).catch(()=>this.ping('err')); }
-    else{ this.persistLocal(); this.ping('ok'); }
+    else{const ok=this.persistLocal();this.ping(ok?'ok':'err');return ok;}
   },
   ping(st){
     const el=document.getElementById('saved'); if(!el) return;
@@ -1248,9 +1250,15 @@ function benefitHTML(c){
     return '<div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>'+esc(f.n)+'</b><p class="num">'+value+'</p><p class="note">'+(known.length?'已確認 '+known.length+' 張保單'+(missing?'；另 '+missing+' 張待確認':''):c.policies.length?'尚未填入確認金額':'尚未匯入保單')+'</p>'+ (known.length?'<details><summary>檢視來源保單</summary>'+known.map(p=>'<p>'+esc(p.insurer||'未填公司')+' · '+esc(p.riders?.find(r=>r.main)?.name||'未填主約')+'：'+nf(p.cov[k][0])+unit+'</p>').join('')+'</details>':'')+'</div>';
   }).join('')+'</div>').join('');
 }
+function renderAdvisorReview(c){
+ const host=$('#advisor-review');if(!window.PolicyReview){host.textContent='';return;}const report=PolicyReview.build(c);
+ const facts=report.facts.filter(f=>f.known.length).map(f=>'<li>'+esc(f.name)+'：'+nf(f.total)+' '+esc(f.unit)+(f.missing?'（另 '+f.missing+' 張待確認）':'')+'<details><summary>資料來源</summary>'+f.known.map(p=>'<p>'+esc(p.company)+' · '+esc(p.policyNo)+' · '+esc(p.value.join('～'))+'</p>').join('')+'</details></li>').join('');
+ host.innerHTML='<h3>保單健檢重點</h3><p>已建檔 '+report.policyCount+' 張；已讀金額與未讀項目分開呈現。表列金額合計供盤點，各保單限額與給付條件須分別核對，不代表可同時全額申領。</p>'+(facts?'<ul>'+facts+'</ul>':'<p>尚未取得可核對的保障金額；已建檔的險種名稱不等於理賠給付。</p>')+'<h3>加保方向與待補資料</h3>'+(report.recommendations.length?'<ul>'+report.recommendations.map(r=>'<li><b>'+esc(r.title)+'</b>'+(r.gap!==null?' · 估算缺口 '+nf(r.gap)+' 元':'')+'<p>'+esc(r.reason)+'。'+esc(r.action)+'</p></li>').join('')+'</ul>':'<p>目前資料不足以產生具體加保額度；先補齊缺漏保障及確認需求假設。</p>')+'<p>'+esc(report.next)+'</p>'+(report.missing.length?'<p>待補：'+esc(report.missing.join('、'))+'</p>':'')+'<details><summary>可能給付／可能不給付的情境案例</summary><p>以下為討論情境，條款尚未核對，不代表實際理賠結論。未查得保障不等於沒有保障。</p>'+report.scenarios.map(x=>'<section><h4>'+esc(x.title)+'</h4><p>'+esc(x.verdict)+'</p><p>可能給付條件：'+esc(x.possible)+'</p><p>可能不給付條件：'+esc(x.notCovered)+'</p><p>本次對應資料：'+(x.sources.length?x.sources.map(p=>esc(p.company)+' · '+esc(p.policyNo)).join('、'):'尚未讀到此類保障，無法判定有無承保')+'</p><p>須核對：'+esc(x.checks.join('、'))+'</p></section>').join('')+'</details>';
+}
 function updateWs(){
   if(!CL) return;
-  const details=benefitHTML(CL);$('#benefit-overview').innerHTML=details;$('#benefit-gaps').innerHTML=details;
+  renderAdvisorReview(CL);
+  const details='<p class="note">已建檔 '+CL.policies.length+' 張保單。未知金額保留待確認。</p>'+benefitHTML(CL);$('#benefit-overview').innerHTML=details;$('#benefit-gaps').innerHTML=details;
   const R=compute(CL);
   renderOverview(CL,R); renderGaps(CL,R); renderChart(CL,R); renderEvents(CL); renderPremium(CL);
 }
@@ -1288,7 +1296,7 @@ function showTab(t){
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
 }
 function openClient(c,ro){
-  CL=c; RO=!!ro;
+  CL=c; RO=!!ro;$('#import-summary').hidden=true;
   showSection('v-ws');
   $('#back').hidden=RO;
   $('#nm-edit').hidden=RO; $('#nm-show').hidden=!RO;
@@ -1464,7 +1472,7 @@ function captureOcrDraft(){
   for(const [id,key]of [['insurer','insurer'],['no','no'],['name','name'],['freq','freq'],['start','start'],['insured','insured'],['holder','holder']])ocrDraft[key]=$('#ocr-'+id).value.trim();
   ocrDraft.prem=$('#ocr-prem').value===''?null:Number($('#ocr-prem').value);
   ocrDraft.riders=[...document.querySelectorAll('.ocr-rider-row')].map((el,i)=>({name:el.querySelector('[data-ocr-rider-name]').value.trim(),cat:el.querySelector('[data-ocr-rider-cat]').value,main:el.querySelector('[data-ocr-rider-main]').checked?1:0,prem:el.querySelector('[data-ocr-rider-prem]').value===''?null:Number(el.querySelector('[data-ocr-rider-prem]').value),amt:el.querySelector('[data-ocr-rider-amt]').value.trim(),term:el.querySelector('[data-ocr-rider-term]').value.trim(),code:el.querySelector('[data-ocr-rider-name]').value.trim()===ocrDraft.riders[i]?.name?(ocrDraft.riders[i]?.code||''):'',productRef:el.querySelector('[data-ocr-rider-name]').value.trim()===ocrDraft.riders[i]?.name?(ocrDraft.riders[i]?.productRef||null):null})).filter(r=>r.name);
-  ocrDraft.cov={};OCR_FIELDS.forEach(([k])=>{const el=document.querySelector('[data-ocr-cov="'+k+'"]');if(el&&el.value!=='')ocrDraft.cov[k]=[Number(el.value)];});
+  ocrDraft.cov={};OCR_FIELDS.forEach(([k])=>{const els=[...document.querySelectorAll('[data-ocr-cov="'+k+'"]')];const values=els.map(el=>el.value===''?null:Number(el.value));if(values.some(v=>v!==null))ocrDraft.cov[k]=values;});
 }
 async function prepareOcrImage(file,mode='gray'){
   // Keep the full page and create either a contrast-normalized grayscale or Otsu binary variant.
@@ -1524,7 +1532,7 @@ async function recognizePage(worker,file,onStage=()=>{}){
   return best;
 }
 function showOcrDraft(text){
-  const parsed=PolicyOCR.pages(text);ocrDocuments=[];
+  const parsed=PolicyOCR.pages(text);parsed.forEach(d=>{d.cov={...d.cov,...PolicyOCR.benefits(d.raw,FIELDS)};});ocrDocuments=[];
   // Group only matching, nonempty policy numbers. Never guess a match for an unreadable number.
   for(const d of parsed){
 
@@ -1543,13 +1551,14 @@ function renderOcrDraft(){
   $('#ocr-warnings').textContent=[...ocrDraft.warnings,...ocrDraft.notes].join(' ');
   const catOpts=[['med','醫療'],['acc','意外'],['life','壽險與儲蓄']];
   $('#ocr-riders').innerHTML=ocrDraft.riders.map(r=>'<div class="ocr-rider-row"><label class="field">險種名稱<input data-ocr-rider-name value="'+esc(r.name)+'"></label><label class="field">分類<select data-ocr-rider-cat>'+catOpts.map(([k,n])=>'<option value="'+k+'"'+(r.cat===k?' selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="ocr-main"><input type="radio" name="ocr-main-rider" data-ocr-rider-main'+(r.main?' checked':'')+'>主約</label><label class="field">表列保額／計劃<input data-ocr-rider-amt value="'+esc(r.amt||'')+'"></label><label class="field">每期保費（元）<input type="number" min="0" data-ocr-rider-prem value="'+(r.prem??'')+'"></label><label class="field">繳費年期<input data-ocr-rider-term value="'+esc(r.term||'')+'"></label></div>').join('')||'<p class="note">此文件沒有辨識出險種。批註書匯入時只附加紀錄。</p>';
-  $('#ocr-covs').innerHTML=OCR_FIELDS.map(([k,n])=>'<label class="field" style="margin-top:8px">'+n+'（元）<input type="number" min="0" inputmode="numeric" data-ocr-cov="'+k+'" value="'+((ocrDraft.cov[k]||[])[0]??'')+'"></label>').join('');
+  $('#ocr-covs').innerHTML=FIELDS.map(f=>'<label class="field" style="margin-top:8px">'+esc(f.n)+'（元）<input type="number" min="0" inputmode="decimal" data-ocr-cov="'+f.k+'" data-bound="0" value="'+(ocrDraft.cov[f.k]?.[0]??'')+'">'+(f.range?'<span>上限（有區間才填）</span><input type="number" min="0" inputmode="decimal" data-ocr-cov="'+f.k+'" data-bound="1" value="'+(ocrDraft.cov[f.k]?.[1]??'')+'">':'')+'</label>').join('');
+  $('#ocr-import-result').textContent='';$('#ocr-save-incomplete').checked=false;
   $('#ocr-preview').hidden=false;
   if(window.PolicyCatalog)matchOcrProducts();
 }
 $('#ocr-add-rider').addEventListener('click',()=>{captureOcrDraft();ocrDraft.riders.push({name:'',cat:'med',main:ocrDraft.riders.length?0:1,prem:null,amt:'',term:'',code:''});renderOcrDraft();});
 $('#ocr-doc').addEventListener('change',e=>{captureOcrDraft();ocrIndex=Number(e.target.value);renderOcrDraft();});
-$('#ocr-reparse').addEventListener('click',()=>{const fresh=PolicyOCR.parse($('#ocr-text').value);fresh.raw=$('#ocr-text').value;fresh.notes=[...new Set([...fresh.notes,...ocrDraft.notes])];ocrDocuments[ocrIndex]=fresh;renderOcrDraft();});
+$('#ocr-reparse').addEventListener('click',()=>{const fresh=PolicyOCR.parse($('#ocr-text').value);fresh.cov={...fresh.cov,...PolicyOCR.benefits($('#ocr-text').value,FIELDS)};fresh.raw=$('#ocr-text').value;fresh.notes=[...new Set([...fresh.notes,...ocrDraft.notes])];ocrDocuments[ocrIndex]=fresh;renderOcrDraft();});
 $('#ocr-go').addEventListener('click',async()=>{
   const st=$('#ocr-status'); st.className='status';
   if(!CL||RO||!refFiles.length){st.className='status err';st.textContent='請先選取一張以上的保單圖片。';return;}
@@ -1606,29 +1615,41 @@ document.addEventListener('change',e=>{if(e.target.matches('[data-ocr-rider-main
 $('#ocr-cancel').addEventListener('click',()=>{$('#ocr-preview').hidden=true;ocrDraft=null;ocrDocuments=[];});
 $('#ocr-import').addEventListener('click',()=>{
   if(!CL||RO||!ocrDraft)return;
-  const st=$('#ocr-status');const fail=message=>{st.className='status err';st.textContent=message;};
+  const st=$('#ocr-status'),result=$('#ocr-import-result');const fail=(message,field)=>{st.className='status err';st.textContent=message;result.className='status err';result.textContent='尚未匯入：'+message;result.focus();if(field){const el=$('#'+field);el.setAttribute('aria-invalid','true');el.focus();el.scrollIntoView?.({block:'center'});}};
   if(CL.id!==ocrClientId)return fail('客戶已切換，請重新辨識。');
   captureOcrDraft();const d=ocrDraft;
-  if((d.prem!==null&&(!Number.isFinite(d.prem)||d.prem<0))||d.riders.some(r=>r.prem!==null&&(!Number.isFinite(r.prem)||r.prem<0))||Object.values(d.cov).some(v=>!Number.isFinite(v[0])||v[0]<0))return fail('保費與保障金額必須為零或正數。');
-  if(!d.no)return fail('請先補上保單號碼，再匯入以避免重複建檔。');
+  if((d.prem!==null&&(!Number.isFinite(d.prem)||d.prem<0))||d.riders.some(r=>r.prem!==null&&(!Number.isFinite(r.prem)||r.prem<0))||Object.values(d.cov).some(v=>v.some(x=>x!==null&&(!Number.isFinite(x)||x<0))||(v[0]===null&&v[1]!=null)||(v[0]!=null&&v[1]!=null&&v[1]<v[0])))return fail('保費與保障金額必須為零或正數。');
+  if(!d.no&&!$('#ocr-save-incomplete').checked)return fail('請補上保單號碼，或勾選先儲存待補資料。','ocr-no');
   if(d.type!=='endorsement'&&!d.riders.length){if(!d.name)return fail('請先補上商品名稱。');d.riders=[{name:d.name,cat:$('#ocr-cat').value,main:1,prem:null,amt:'',term:'',code:''}];}
   if(d.type!=='endorsement'&&!d.riders.some(r=>r.main))d.riders[0].main=1;
   const known=d.riders.filter(r=>r.prem!==null), sum=known.reduce((s,r)=>s+r.prem,0);
   if(d.type!=='endorsement'&&d.prem!==null&&known.length===d.riders.length&&sum!==d.prem)return fail('險種保費加總與每期保費合計不一致，請修正後再匯入。');
-  if(d.type!=='endorsement'&&d.prem!==null&&known.length<d.riders.length)return fail('請補齊每個險種保費，或清空合計保費以保留未知金額。');
-  const matches=CL.policies.filter(p=>PolicyOCR.key(p.no)===PolicyOCR.key(d.no));
+  if(d.type!=='endorsement'&&d.prem!==null&&known.length<d.riders.length){d.reportedPremiumTotal=d.prem;d.notes=[...new Set([...d.notes,'表列合計保費 '+d.prem+' 元；部分險種保費待補，不以合計推算分項。'])];}
+  const matches=d.no?CL.policies.filter(p=>PolicyOCR.key(p.no)===PolicyOCR.key(d.no)):[];
   if(matches.length>1)return fail('現有資料有多筆相同保單號碼，請先整理後再匯入。');
   const existing=matches[0];
   if(existing&&existing.insurer&&d.insurer&&existing.insurer!==d.insurer)return fail('此號碼已存在於不同保險公司，請核對保單號碼與公司。');
   if(d.type==='endorsement'&&!existing)return fail('批註書找不到對應保單，請先匯入保單首頁。');
-  if(d.insured&&CL.name&&d.insured!==CL.name.trim()&&!confirm('辨識的被保險人為「'+d.insured+'」，目前客戶為「'+CL.name+'」。確認要匯入此客戶？'))return;
-  const p={...d,id:existing?.id||rid(),startY:d.start?Number(d.start.split('/')[0]):null,pay:'',payYears:parseInt(d.riders.find(r=>r.main)?.term,10)||null,steps:null,notes:[...d.notes,...d.warnings,'OCR 匯入；表列保額與給付條件請核對原始契約。']};
+  if(d.insured&&CL.name&&d.insured!==CL.name.trim()&&!confirm('辨識的被保險人為「'+d.insured+'」，目前客戶為「'+CL.name+'」。確認要匯入此客戶？'))return fail('被保險人與目前客戶不同，已取消匯入，請核對客戶。');
+  const p={...d,pendingNumber:!d.no,id:existing?.id||rid(),startY:d.start?Number(d.start.split('/')[0]):null,pay:'',payYears:parseInt(d.riders.find(r=>r.main)?.term,10)||null,steps:null,notes:[...d.notes,...d.warnings,'OCR 匯入；表列保額與給付條件請核對原始契約。']};
   delete p.raw;delete p.warnings;delete p.prem;
   const saved=existing?PolicyOCR.merge(existing,p):p;
-  if(existing)CL.policies[CL.policies.indexOf(existing)]=saved;else CL.policies.push(saved);
-  OPEN.add(saved.id);Store.save(CL,true);renderPolicies(CL);updateWs();
-  ocrDocuments.splice(ocrIndex,1);ocrIndex=Math.min(ocrIndex,ocrDocuments.length-1);renderOcrDraft();
-  st.className='status';st.textContent=(existing?'已合併至原有保單，保留已填寫資料。':'已新增保單。')+(ocrDocuments.length?'還有 '+ocrDocuments.length+' 份文件待核對。':'本批文件已完成。');showTab('policies');
+  const client=CL,previous=client.policies.slice(),previousUpdated=client.updated,importButton=$('#ocr-import');
+  if(existing)client.policies[client.policies.indexOf(existing)]=saved;else client.policies.push(saved);
+  importButton.disabled=true;result.textContent='正在儲存保單…';
+  const finish=ok=>{
+    importButton.disabled=false;
+    if(!ok){client.policies=previous;client.updated=previousUpdated;return fail('儲存失敗，資料仍在辨識草稿。請釋放裝置空間或匯出備份後重試。');}
+    if(CL!==client)return;
+    OPEN.add(saved.id);renderPolicies(client);updateWs();
+    ocrDocuments.splice(ocrIndex,1);ocrIndex=Math.min(ocrIndex,ocrDocuments.length-1);renderOcrDraft();
+    const amountCount=Object.values(saved.cov||{}).filter(v=>v.some(x=>x!==null)).length;
+    const message=(existing?'已合併至原有保單':'已新增保單')+'；目前 '+client.policies.length+' 張，'+amountCount+' 項保障金額。'+(!saved.no?'保單號碼待補。':'')+(amountCount?'總覽與缺口已更新。':'未讀到明確保障金額；已建檔，請補保障頁或編輯金額。');
+    st.className='status';st.textContent=message;result.className='status';result.textContent=message;
+    $('#import-summary').textContent=message;$('#import-summary').hidden=false;showTab('policies');$('#import-summary').scrollIntoView?.({block:'center'});
+  };
+  let outcome;try{outcome=Store.save(client,true);}catch(error){finish(false);return;}if(outcome&&typeof outcome.then==='function')outcome.then(finish,()=>finish(false));else finish(outcome!==false);
+
 });
 
 /* ---- policy editing ---- */
@@ -1775,7 +1796,7 @@ $('#sh-go').addEventListener('click',async()=>{
   st.innerHTML='<span class="spin"></span>加密中…';
   try{
     const mask=$('#sh-mask').checked;
-    const payload={v:1,name:CL.name,assume:CL.assume,sharedAt:Date.now(),
+    const payload={v:1,name:CL.name,assume:CL.assume,assumptionsConfirmed:CL.assumptionsConfirmed===true,sharedAt:Date.now(),
       policies:CL.policies.map(p=>Object.assign({},p,{no:mask?maskNo(p.no):p.no}))};
     const code=await encryptObj(payload,pw);
     $('#sh-code').value=code; $('#sh-out').hidden=false;
@@ -1809,7 +1830,7 @@ $('#lk-go').addEventListener('click',async()=>{
   try{
     const o=await decryptCode(code,pw);
     if(!o||!Array.isArray(o.policies)||!o.assume) throw new Error('format');
-    const c={id:'shared',name:o.name||'',assume:o.assume,policies:o.policies.map(p=>Object.assign({cov:{},riders:[]},p))};
+    const c={id:'shared',name:o.name||'',assume:o.assume,assumptionsConfirmed:o.assumptionsConfirmed===true,policies:o.policies.map(p=>Object.assign({cov:{},riders:[]},p))};
     $('#lk-pw').value=''; $('#lk-code').value='';
     openClient(c,true);
   }catch(e){
