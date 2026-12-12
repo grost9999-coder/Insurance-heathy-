@@ -25,8 +25,10 @@ workflows:
           npm test
       - name: Add and sync iOS
         script: |
+          node scripts/stamp-build.cjs
           ./node_modules/.bin/cap add ios || true
           ./node_modules/.bin/cap sync ios
+          node scripts/verify-ios-assets.cjs
           python3 << 'PY'
           import pathlib, re, glob
           p = pathlib.Path('ios/App/App.xcodeproj/project.pbxproj')

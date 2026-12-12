@@ -7,19 +7,23 @@ const grams=s=>new Set(Array.from({length:Math.max(0,s.length-1)},(_,i)=>s.slice
 let pending,indexed;
 function index(data){return data.products.map(a=>{const p=Object.fromEntries(data.fields.map((k,i)=>[k,a[i]]));return {...p,_name:norm(p.name),_company:insurer(p.company),_code:norm(p.code)};});}
 function companyMatches(name,query){const c=insurer(query),n=insurer(name);return !c||n===c||(c.length>=2&&n.startsWith(c));}
-function companies(data,query=''){const q=norm(query);return [...new Set(data.products.map(p=>p[data.fields.indexOf('company')]))].filter(n=>!q||norm(n).includes(q)||companyMatches(n,query)).sort((a,b)=>a.localeCompare(b)).slice(0,12);}
-function search(data,{query='',company='',limit=12}={}){
- const q=norm(query),c=insurer(company);if(q.length<2)return [];
+function companies(data,query=''){const q=norm(query);return [...new Set(data.products.map(p=>p[data.fields.indexOf('company')]))].filter(n=>!q||norm(n).includes(q)||companyMatches(n,query)).sort((a,b)=>a.localeCompare(b));}
+function search(data,{query='',company='',limit=12,offset=0,browse=false}={}){
+ const q=norm(query),c=insurer(company);if(!q&&!browse)return [];if(!q&&!c)return [];
  const items=data===root.PolicyProductCatalogData?(indexed||(indexed=index(data))):index(data);const g=grams(q);
- return items.filter(p=>companyMatches(p.company,company)).map(p=>{
+ const matches=items.filter(p=>companyMatches(p.company,company)).map(p=>{
  let score=0,reason='';
- if(p._code&&p._code===q){score=100;reason='代號相符';}
+ if(!q&&browse){score=1;reason='公司商品清單';}
+ else if(p._code&&p._code===q){score=100;reason='代號相符';}
+ else if(q.length>=2&&p._code.startsWith(q)){score=95;reason='代號前綴相符';}
  else if(p._name===q){score=100;reason='名稱相符';}
  else if(p._name.includes(q)){score=90;reason='名稱包含搜尋文字';}
  else if(q.includes(p._name)&&p._name.length>=6){score=85;reason='原文包含商品名稱';}
  else if(q.length>=5){const pg=grams(p._name);let overlap=0;for(const x of g)if(pg.has(x))overlap++;const ratio=2*overlap/(g.size+pg.size);if(ratio>=.55){score=Math.round(ratio*75);reason='近似名稱，需核對';}}
  return {...p,score,reason};
- }).filter(p=>p.score>0).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)).slice(0,Math.max(1,Math.min(50,limit)));
+ }).filter(p=>p.score>0).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+ const start=Math.max(0,Math.floor(Number(offset)||0)),size=Math.max(1,Math.min(100,Number(limit)||12));
+ const page=matches.slice(start,start+size);page.total=matches.length;return page;
 }
 function load(){
  if(root.PolicyProductCatalogData)return Promise.resolve(root.PolicyProductCatalogData);

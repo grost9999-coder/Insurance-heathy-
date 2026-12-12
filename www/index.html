@@ -369,7 +369,8 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
       </div>
       <details class="card pol" id="product-directory"><summary style="cursor:pointer;font-weight:700">商品目錄與條款搜尋</summary>
 <p class="note">依你提供的商品整理表收錄 42 家公司、14,320 筆資料，涵蓋範圍未完整，缺漏不代表沒有商品。不同版本與來源分列；目錄不含個人投保內容，不能換算理賠金額。</p>
-<div class="addform"><label>公司（可留空）<input id="catalog-company" placeholder="例如：南山人壽"></label><label>商品名稱或代號<input id="catalog-query" placeholder="至少兩個字，例如：真安心手術"></label></div>
+<div class="addform"><label>公司（可留空）<input id="catalog-company" placeholder="例如：南山人壽"></label><label>商品名稱或代號<input id="catalog-query" placeholder="輸入名稱或代號，例如：真獻情"></label></div>
+<p class="note" id="catalog-release">即時篩選 2.1 · 選公司後可瀏覽全部已收錄商品</p>
 <button id="catalog-search" class="btn" type="button">搜尋商品</button><p id="catalog-status" role="status"></p><div id="catalog-results"></div></details>
 <div id="pol-list"></div>
       <details class="card pol" id="addbox">
@@ -434,6 +435,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
 <script src="ocr-image.js"></script>
 <script src="policy-ocr.js"></script>
 <script src="product-catalog.js"></script>
+<script src="build-info.js"></script>
 <script>
 'use strict';
 /* ================= constants ================= */
@@ -1353,6 +1355,7 @@ $('#ref-file').addEventListener('change',e=>{
 $('#ref-clear').addEventListener('click',()=>{ clearRef(); $('#ref-file').value=''; $('#ocr-preview').hidden=true; resetOcrProgress(); $('#ocr-status').textContent=''; });
 /* Product matching only sends queries to the bundled local catalog. */
 let catalogGeneration=0;
+if(window.PolicyBuildInfo)$('#catalog-release').textContent='即時篩選 '+PolicyBuildInfo.searchVersion+' · 版本 '+PolicyBuildInfo.revision+' · 可展開全部符合商品';
 function productCard(p){
   const card=document.createElement('div');card.className='card';
   const title=document.createElement('strong');title.textContent=p.company+' · '+p.name;card.append(title);
@@ -1361,10 +1364,26 @@ function productCard(p){
   for(const [label,url]of [['原表條款／參考連結',p.termsUrl],['商品詳細頁',p.detailUrl]])if(/^https?:\/\//i.test(url)){const a=document.createElement('a');a.textContent=label+' ';a.href=url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
   return card;
 }
+// One renderer pages through every match, including versions and source variations.
+function productPages(data,query,company,box,status,onSelect){
+ let offset=0;const size=20;
+ function next(){
+  box.querySelector('[data-catalog-more]')?.remove();
+  const page=PolicyCatalog.search(data,{query,company,limit:size,offset,browse:!!company});
+  for(const p of page){const item=onSelect?document.createElement('button'):productCard(p);
+   if(onSelect){item.type='button';item.className='btn';item.dataset.productId=p.id;item.textContent=p.company+' · '+p.name+' · '+(p.code||'代號未提供')+' · '+(p.document||p.saleDate||'版本日期未提供');item.addEventListener('click',()=>onSelect(p));}
+   box.append(item);
+  }
+  offset+=page.length;status.textContent=page.total?'符合 '+page.total+' 筆，已顯示 '+offset+' 筆；不同版本請核對後選用。':(!query&&!company?'請輸入公司或商品名稱。':'沒有找到相符商品，仍可手動填寫。');
+  if(offset<page.total){const more=document.createElement('button');more.type='button';more.className='btn';more.dataset.catalogMore='';more.textContent='顯示更多商品（還有 '+(page.total-offset)+' 筆）';more.addEventListener('click',next);box.append(more);}
+ }
+ next();
+}
 async function searchDirectory(){
- const generation=++directoryGeneration;
+ const generation=++directoryGeneration,query=$('#catalog-query').value.trim(),company=$('#catalog-company').value.trim();
  const btn=$('#catalog-search'),status=$('#catalog-status');btn.disabled=true;status.textContent='載入商品目錄…';$('#catalog-results').replaceChildren();
- try{const data=await PolicyCatalog.load();if(generation!==directoryGeneration)return;const results=PolicyCatalog.search(data,{query:$('#catalog-query').value,company:$('#catalog-company').value,limit:20});status.textContent=results.length?'顯示前 '+results.length+' 筆候選；不同版本請逐筆核對。':'沒有找到相符商品；可縮短名稱或核對公司。目錄未完整收錄。';for(const p of results)$('#catalog-results').append(productCard(p));}catch(e){if(generation===directoryGeneration)status.textContent=e.message;}finally{if(generation===directoryGeneration)btn.disabled=false;}
+ try{const data=await PolicyCatalog.load();if(generation!==directoryGeneration||query!==$('#catalog-query').value.trim()||company!==$('#catalog-company').value.trim())return;productPages(data,query,company,$('#catalog-results'),status);}
+ catch(e){if(generation===directoryGeneration)status.textContent=e.message;}finally{if(generation===directoryGeneration)btn.disabled=false;}
 }
 let directoryGeneration=0;
 $('#catalog-search').addEventListener('click',searchDirectory);
@@ -1389,18 +1408,20 @@ $('#ocr-catalog-match').addEventListener('click',()=>{captureOcrDraft();matchOcr
 function liveInput(input,callback){let timer;input.addEventListener('input',e=>{clearTimeout(timer);if(!e.isComposing)timer=setTimeout(callback,180);});input.addEventListener('compositionend',()=>{clearTimeout(timer);timer=setTimeout(callback,180);});}
 function suggestionBox(input,id){const box=document.createElement('div');box.id=id;box.className='catalog-suggestions';box.setAttribute('aria-live','polite');input.closest('label').after(box);return box;}
 function bindCompany(id,onPick){const input=$('#'+id),box=suggestionBox(input,id+'-suggestions');let sequence=0;
- const update=async()=>{const current=++sequence,query=input.value.trim();box.replaceChildren();if(query.length<1)return;
-  try{const data=await PolicyCatalog.load();if(current!==sequence||input.value.trim()!==query)return;const names=PolicyCatalog.companies(data,query);for(const name of names){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=name;b.addEventListener('click',()=>{sequence++;input.value=name;box.replaceChildren();onPick?.();});box.append(b);}}catch(e){if(current===sequence)box.textContent=e.message;}
+ const update=async()=>{const current=++sequence,query=input.value.trim();box.replaceChildren();box.textContent='載入公司建議…';
+  try{const data=await PolicyCatalog.load();if(current!==sequence||input.value.trim()!==query)return;const names=PolicyCatalog.companies(data,query);box.replaceChildren();for(const name of names){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=name;b.addEventListener('click',()=>{sequence++;input.value=name;box.replaceChildren();onPick?.();});box.append(b);}}catch(e){if(current===sequence)box.textContent=e.message;}
  };liveInput(input,update);input.addEventListener('focus',update);
 }
 let manualProduct=null;
 const manualBox=suggestionBox($('#np-name'),'np-product-suggestions');let manualSequence=0;
-async function suggestManual(){const sequence=++manualSequence,query=$('#np-name').value.trim(),company=$('#np-insurer').value.trim();manualBox.replaceChildren();if(query.length<2)return;
+async function suggestManual(){const sequence=++manualSequence,query=$('#np-name').value.trim(),company=$('#np-insurer').value.trim();manualBox.replaceChildren();if(!query&&!company)return;
+ manualBox.textContent='載入商品建議…';
  try{const data=await PolicyCatalog.load();if(sequence!==manualSequence||query!==$('#np-name').value.trim()||company!==$('#np-insurer').value.trim())return;
- const results=PolicyCatalog.search(data,{query,company,limit:8});if(!results.length){manualBox.textContent='未找到候選，可繼續手動填寫。';return;}
- for(const p of results){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=p.company+' · '+p.name+' · '+(p.code||'代號未提供')+' · '+(p.document||p.saleDate||'版本日期未提供');b.addEventListener('click',()=>{$('#np-insurer').value=p.company;$('#np-name').value=p.name;manualProduct=p;manualSequence++;manualBox.replaceChildren();$('#np-insurer-suggestions').replaceChildren();});manualBox.append(b);}
+ manualBox.replaceChildren();const status=document.createElement('p'),list=document.createElement('div');list.className='catalog-suggestions';manualBox.append(status,list);
+ productPages(data,query,company,list,status,p=>{$('#np-insurer').value=p.company;$('#np-name').value=p.name;manualProduct=p;manualSequence++;manualBox.replaceChildren();$('#np-insurer-suggestions').replaceChildren();});
  }catch(e){if(sequence===manualSequence)manualBox.textContent=e.message;}
 }
+$('#np-name').addEventListener('focus',suggestManual);
 liveInput($('#np-name'),()=>{manualProduct=null;suggestManual();});liveInput($('#np-insurer'),()=>{manualProduct=null;suggestManual();});
 $('#addform').addEventListener('reset',()=>{manualProduct=null;manualSequence++;manualBox.replaceChildren();$('#np-insurer-suggestions').replaceChildren();});
 bindCompany('np-insurer',()=>{manualProduct=null;suggestManual();});
