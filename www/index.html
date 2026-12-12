@@ -13,6 +13,7 @@ img{max-width:100%}
 .catalog-suggestions:empty{display:none}
 #product-directory input,#addform input{min-width:0;max-width:100%;box-sizing:border-box}
 @media(max-width:480px){#product-directory .addform,#addform{grid-template-columns:minmax(0,1fr)}}
+.ref-item{min-width:0;margin:0}.ref-item figcaption{overflow-wrap:anywhere;font-size:12px}.ref-item button{min-height:40px}
 </style>
 <title>保單健檢</title>
 <style>
@@ -253,6 +254,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
 .catalog-suggestions:empty{display:none}
 #product-directory input,#addform input{min-width:0;max-width:100%;box-sizing:border-box}
 @media(max-width:480px){#product-directory .addform,#addform{grid-template-columns:minmax(0,1fr)}}
+.ref-item{min-width:0;margin:0}.ref-item figcaption{overflow-wrap:anywhere;font-size:12px}.ref-item button{min-height:40px}
 </style>
 </head>
 <body>
@@ -343,9 +345,11 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
       <div id="ref" class="card pol">
         <h3>對照圖片</h3>
         <p class="note" style="margin-top:4px">可一次選取多張保單照片或截圖，也可再次選取追加圖片。拍攝時請讓頁面平整、對焦清楚、光線均勻並避免反光，完整拍到商品名稱與保障欄位。iPhone App 優先使用 Apple 本機文字辨識；網頁版使用繁體中文 OCR。低信心圖片會改用二值化影像及自動版面模式重試。每張照片請以一份保單為主。結果只供草稿整理，請核對原始保單後再匯入；圖片與文字不會上傳至本應用伺服器。</p>
-        <label class="btn" style="display:inline-block;margin-top:8px;cursor:pointer">選擇多張保單圖片<input id="ref-file" type="file" accept="image/*" multiple hidden></label>
+        <label class="btn" style="display:inline-block;margin-top:8px;cursor:pointer">從相簿／檔案選圖<input id="ref-file" type="file" accept="image/*" multiple hidden></label>
+        <label class="btn" style="display:inline-block;margin-top:8px;cursor:pointer">拍攝保單<input id="ref-camera" type="file" accept="image/*" capture="environment" hidden></label>
+        <p class="note">可連續追加照片，每批最多 12 張、合計 80 MB，單張最多 20 MB。圖片僅供本次辨識，離開客戶後清除，不會存為保單附件。若相機未開啟，請檢查 iPhone「設定」中的相機權限，或改從相簿選圖。</p>
         <div id="ref-box" class="refbox"></div>
-        <div class="actions"><button id="ocr-go" class="btn primary" type="button">辨識並整理保單</button><button id="ref-clear" class="btn" type="button" hidden>清除圖片</button></div>
+        <div class="actions"><button id="ocr-go" class="btn primary" type="button">辨識並整理保單</button><button id="ocr-stop" class="btn" type="button" hidden>取消辨識</button><button id="ref-clear" class="btn" type="button" hidden>清除圖片</button></div>
         <div id="ocr-progress-wrap" class="ocr-progress-wrap" hidden><progress id="ocr-progress" max="100" value="0" aria-label="圖片辨識進度"></progress><span id="ocr-progress-text" class="where"></span></div>
         <p id="ocr-status" class="status" role="status"></p>
         <div id="ocr-preview" class="pv" hidden>
@@ -1340,19 +1344,37 @@ $('#assumptions-confirm').addEventListener('click',()=>{
 $('#nt').addEventListener('input',e=>{ if(!CL||RO) return; CL.note=e.target.value; Store.save(CL); });
 $('#save-now').addEventListener('click',()=>{ if(CL&&!RO) Store.flush(CL); });
 let refUrls=[], refFiles=[], ocrDraft=null, ocrGeneration=0;
-function clearRef(){ ocrGeneration++;ocrDraft=null;$('#ocr-preview').hidden=true; refUrls.forEach(u=>URL.revokeObjectURL(u)); refUrls=[]; refFiles=[]; const b=$('#ref-box'); if(b) b.innerHTML=''; const c=$('#ref-clear'); if(c) c.hidden=true; }
+function clearRef(){ ocrGeneration++;ocrDraft=null;ocrDocuments=[];$('#ocr-preview').hidden=true; refUrls.forEach(u=>URL.revokeObjectURL(u)); refUrls=[]; refFiles=[]; const b=$('#ref-box'); if(b) b.innerHTML=''; const c=$('#ref-clear'); if(c) c.hidden=true; }
 function resetOcrProgress(){ const wrap=$('#ocr-progress-wrap'), bar=$('#ocr-progress'), label=$('#ocr-progress-text'); if(bar) bar.value=0; if(label) label.textContent=''; if(wrap) wrap.hidden=true; }
-$('#ref-file').addEventListener('change',e=>{
-  const selected=Array.from(e.target.files||[]).filter(f=>f.type.startsWith('image/'));
-  const key=f=>[f.name,f.size,f.lastModified].join(':');
-  const seen=new Set(refFiles.map(key));
-  const added=selected.filter(f=>!seen.has(key(f)));
-  added.forEach(f=>{refFiles.push(f);const u=URL.createObjectURL(f);refUrls.push(u);const im=document.createElement('img');im.src=u;im.alt=f.name;im.title=f.name;$('#ref-box').appendChild(im);});
-  $('#ref-file').value='';
-  $('#ref-clear').hidden=refUrls.length===0; $('#ocr-preview').hidden=true; resetOcrProgress();
-  $('#ocr-status').textContent=refFiles.length?'目前 '+refFiles.length+' 張圖片（本次新增 '+added.length+' 張），將逐張辨識，依保單號碼分開整理，批註書附加至對應保單。':'請選取有效的圖片檔案。';
-});
-$('#ref-clear').addEventListener('click',()=>{ clearRef(); $('#ref-file').value=''; $('#ocr-preview').hidden=true; resetOcrProgress(); $('#ocr-status').textContent=''; });
+const IMAGE_LIMITS={count:12,file:20*1024*1024,total:80*1024*1024};
+function imageKey(f){return [f.name,f.size,f.lastModified].join(':');}
+function resetOcrDrafts(){ocrGeneration++;ocrDraft=null;ocrDocuments=[];$('#ocr-preview').hidden=true;}
+function renderRefImages(){
+ $('#ref-box').replaceChildren();
+ refFiles.forEach((f,i)=>{const figure=document.createElement('figure');figure.className='ref-item';const im=document.createElement('img');im.src=refUrls[i];im.alt='第 '+(i+1)+' 張 '+f.name;
+ const caption=document.createElement('figcaption');caption.textContent=(i+1)+'. '+f.name;im.addEventListener('error',()=>{caption.textContent+='（預覽無法顯示，可嘗試辨識；不支援時請轉成 JPEG）';},{once:true});
+ const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='移除第 '+(i+1)+' 張';remove.disabled=$('#ocr-go').disabled;remove.addEventListener('click',()=>{if($('#ocr-go').disabled)return;URL.revokeObjectURL(refUrls[i]);refUrls.splice(i,1);refFiles.splice(i,1);resetOcrDrafts();resetOcrProgress();renderRefImages();$('#ocr-status').textContent='目前 '+refFiles.length+' 張圖片。';});figure.append(im,caption,remove);$('#ref-box').append(figure);
+ });$('#ref-clear').hidden=!refFiles.length;
+}
+function addRefImages(e){
+ const selected=Array.from(e.target.files||[]);e.target.value='';
+ if(!CL||RO||$('#ocr-go').disabled||!selected.length)return;
+ const seen=new Set(refFiles.map(imageKey));let added=0,total=refFiles.reduce((s,f)=>s+f.size,0);const issues=[];
+ for(const f of selected){
+  if(!(f.type.startsWith('image/')||(!f.type&&/\.(jpe?g|png|heic|heif|webp|gif|bmp|tiff?)$/i.test(f.name)))){issues.push(f.name+'：不是可辨識的圖片');continue;}
+  if(!f.size){issues.push(f.name+'：空白檔案');continue;}
+  if(f.size>IMAGE_LIMITS.file){issues.push(f.name+'：超過單張 20 MB');continue;}
+  if(seen.has(imageKey(f))){issues.push(f.name+'：已略過重複圖片');continue;}
+  if(refFiles.length>=IMAGE_LIMITS.count||total+f.size>IMAGE_LIMITS.total){issues.push(f.name+'：超過每批張數或容量限制，請分批選取');continue;}
+  try{const url=URL.createObjectURL(f);refFiles.push(f);refUrls.push(url);seen.add(imageKey(f));total+=f.size;added++;}catch(error){issues.push(f.name+'：無法讀取圖片，請重選');}
+ }
+ if(added){resetOcrDrafts();resetOcrProgress();renderRefImages();}
+ const status=$('#ocr-status');status.className='status';status.textContent='目前 '+refFiles.length+' 張圖片（本次新增 '+added+' 張）。'+issues.join('；');
+}
+$('#ref-file').addEventListener('change',addRefImages);
+$('#ref-camera').addEventListener('change',addRefImages);
+$('#ref-clear').addEventListener('click',()=>{if($('#ocr-go').disabled)return;clearRef();ocrDocuments=[];$('#ref-file').value='';$('#ref-camera').value='';resetOcrProgress();$('#ocr-status').textContent='';});
+$('#ocr-stop').addEventListener('click',()=>{ocrGeneration++;ocrDraft=null;ocrDocuments=[];$('#ocr-preview').hidden=true;$('#ocr-stop').disabled=true;$('#ocr-status').textContent='已取消辨識，等待目前圖片處理結束；不會匯入資料。';resetOcrProgress();});
 /* Product matching only sends queries to the bundled local catalog. */
 let catalogGeneration=0;
 if(window.PolicyBuildInfo)$('#catalog-release').textContent='即時篩選 '+PolicyBuildInfo.searchVersion+' · 版本 '+PolicyBuildInfo.revision+' · 可展開全部符合商品';
@@ -1531,7 +1553,7 @@ $('#ocr-reparse').addEventListener('click',()=>{const fresh=PolicyOCR.parse($('#
 $('#ocr-go').addEventListener('click',async()=>{
   const st=$('#ocr-status'); st.className='status';
   if(!CL||RO||!refFiles.length){st.className='status err';st.textContent='請先選取一張以上的保單圖片。';return;}
-  const btn=$('#ocr-go'), fileInput=$('#ref-file'); btn.disabled=true; fileInput.disabled=true;
+  const btn=$('#ocr-go'), fileInput=$('#ref-file'),cameraInput=$('#ref-camera');btn.disabled=true;fileInput.disabled=true;cameraInput.disabled=true;$('#ref-clear').disabled=true;$('#ocr-stop').hidden=false;$('#ocr-stop').disabled=false;renderRefImages();
   const pages=refFiles.slice(); ocrClientId=CL.id; const generation=++ocrGeneration;let lastPercent=0;
   $('#ocr-progress-wrap').hidden=false; $('#ocr-progress').value=0; $('#ocr-progress-text').textContent='0%';
   try{
@@ -1550,7 +1572,7 @@ $('#ocr-go').addEventListener('click',async()=>{
       progressState.page=i;st.textContent='辨識第 '+(i+1)+' / '+pages.length+' 張…';
       try{
         let data;
-        if(native){const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('圖片讀取失敗。'));reader.readAsDataURL(pages[i]);});data=await window.Capacitor.registerPlugin('PolicyVision').recognize({base64});
+        if(native){const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('圖片讀取失敗。'));reader.onabort=()=>reject(new Error('圖片讀取已取消。'));reader.readAsDataURL(pages[i]);});data=await window.Capacitor.registerPlugin('PolicyVision').recognize({base64});
           if(data.text?.trim()&&(Number(data.confidence)<80||!PolicyOCR.parse(data.text).no)){
             try{
               const adaptive=await prepareOcrImage(pages[i],'adaptive');
@@ -1565,6 +1587,7 @@ $('#ocr-go').addEventListener('click',async()=>{
         if(!String(data.text||'').trim())throw new Error('沒有讀到文字');
         const confidence=Math.round(data.confidence||0);confidences.push(confidence);parts.push('【圖片 '+(i+1)+'｜辨識信心 '+confidence+'%】\n'+data.text);
       }catch(error){failures.push('第 '+(i+1)+' 張：'+(error.message||'辨識失敗'));}
+      if(generation!==ocrGeneration)throw new Error('辨識已取消。');
       lastPercent=Math.round((i+1)/pages.length*100);$('#ocr-progress').value=lastPercent;$('#ocr-progress-text').textContent=lastPercent+'%';
     }}finally{if(worker)await worker.terminate();}
     const text=parts.join('\n\n'); if(!parts.some(p=>p.split('】\n')[1]?.trim()))throw new Error('未辨識到文字。請使用清晰、正向且完整的保單照片。');
@@ -1576,7 +1599,7 @@ $('#ocr-go').addEventListener('click',async()=>{
     if(!extracted){st.className='status err';st.textContent='有辨識到文字，但未能辨識出保單欄位。請確認圖片是保單內容、拍攝清晰且完整；原文已自動展開，請檢查或重新拍攝。';$('#ocr-raw-details').open=true;}
     else{st.textContent=(low?'部分完成：':'完成 ')+pages.length+' 張圖片辨識（平均信心 '+avg+'%）。'+(low?'有 '+low+' 張信心較低，請放大檢查原文。':'')+'已依保單號碼整理為 '+ocrDocuments.length+' 份文件，請逐份核對再匯入。';}
     if(failures.length)st.textContent+=' '+failures.join('；')+'。成功頁面已保留，失敗頁面請重新選取。';
-  }catch(err){st.className='status err';st.textContent=err.message||'辨識失敗，請改用手動新增。';}finally{btn.disabled=false;fileInput.disabled=false;}
+  }catch(err){if(generation===ocrGeneration){st.className='status err';st.textContent=err.message||'辨識失敗，請改用手動新增。';}}finally{btn.disabled=false;fileInput.disabled=false;cameraInput.disabled=false;$('#ref-clear').disabled=false;$('#ocr-stop').hidden=true;renderRefImages();}
 });
 $('#ocr-name').addEventListener('input',e=>{const main=document.querySelector('[data-ocr-rider-main]:checked');const row=main&&main.closest('.ocr-rider-row');if(row)row.querySelector('[data-ocr-rider-name]').value=e.target.value;});
 document.addEventListener('change',e=>{if(e.target.matches('[data-ocr-rider-main]')){const row=e.target.closest('.ocr-rider-row');if(row)$('#ocr-name').value=row.querySelector('[data-ocr-rider-name]').value;}});

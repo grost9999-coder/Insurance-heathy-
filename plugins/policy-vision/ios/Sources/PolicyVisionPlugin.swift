@@ -20,31 +20,29 @@ public class PolicyVisionPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func recognize(_ call: CAPPluginCall) {
         guard let encoded = call.getString("base64"), encoded.count <= 36_000_000,
-              let data = Data(base64Encoded: encoded), let image = UIImage(data: data),
-              let cgImage = image.cgImage else {
-            call.reject("圖片無法讀取，請改用 JPEG 或 PNG 圖片。")
+              let data = Data(base64Encoded: encoded) else {
+            call.reject("圖片過大或無法讀取，請改用較小的 JPEG、PNG 或 HEIC 圖片。")
             return
-        }
-        let orientation: CGImagePropertyOrientation
-        switch image.imageOrientation {
-        case .up: orientation = .up
-        case .down: orientation = .down
-        case .left: orientation = .left
-        case .right: orientation = .right
-        case .upMirrored: orientation = .upMirrored
-        case .downMirrored: orientation = .downMirrored
-        case .leftMirrored: orientation = .leftMirrored
-        case .rightMirrored: orientation = .rightMirrored
-        @unknown default: orientation = .up
         }
         DispatchQueue.global(qos: .userInitiated).async {
             autoreleasepool {
                 do {
+                    // Downsample before decoding full-resolution camera images, off the UI thread.
+                    guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+                          let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                            kCGImageSourceCreateThumbnailFromImageAlways: true,
+                            kCGImageSourceCreateThumbnailWithTransform: true,
+                            kCGImageSourceThumbnailMaxPixelSize: 3200,
+                            kCGImageSourceShouldCacheImmediately: true
+                          ] as CFDictionary) else {
+                        call.reject("圖片格式無法讀取，請改用 JPEG、PNG 或 HEIC 照片。")
+                        return
+                    }
                     let request = VNRecognizeTextRequest()
                     request.recognitionLevel = .accurate
                     request.recognitionLanguages = ["zh-Hant", "en-US"]
                     request.usesLanguageCorrection = false
-                    let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation)
+                    let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up)
                     try handler.perform([request])
                     let observations = (request.results ?? []).filter { $0.topCandidates(1).first != nil }
                     // Vision returns fragments from separate table columns. Join fragments sharing a row.
