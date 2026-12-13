@@ -1,8 +1,8 @@
 # 商品目錄整合
 
-來源為使用者提供的 `台灣30年保險商品整理_全商品版.xlsx`。全商品清單共 14,320 列、42 家公司。依公司、名稱、代號、文號比較有 71 列疑似重複，但完整 metadata 不同；本次保留全部，不合併不同來源或版本。重新產生時只合併 metadata 完全相同的列，保留原始列號。
+來源為使用者提供的 `台灣30年保險商品整理_全商品版.xlsx`。全商品清單共 38,698 列、42 家公司。依公司、名稱、代號、文號比較有 71 列疑似重複，但完整 metadata 不同；本次保留全部，不合併不同來源或版本。重新產生時只合併 metadata 完全相同的列，保留原始列號。
 
-`python scripts/build-product-catalog.py <xlsx>` 使用 openpyxl 讀取原始檔，產出 `www/product-catalog-data.js`。原始檔不包含於儲存庫。建置工具依賴 Python openpyxl，執行時無需 Python。
+`python scripts/build-product-catalog.py <xlsx>` 使用 openpyxl 讀取原始檔，產出 `www/product-catalog-manifest.js` 與分片 `www/product-catalog-data-*.js`（每片約1.4MB）。原始檔不包含於儲存庫。建置工具依賴 Python openpyxl，執行時無需 Python。
 
 資料僅包含商品公司、名稱、代號、類別、型態、幣別、文號、銷售／停售日、原表狀態、原表連結及來源列號；**沒有客戶資料，也沒有理賠金額換算表**。狀態與連結為原表內容，未另行驗證時效、條款版本或官方性。原表收錄並非全市場完整覆蓋，未知欄位保留空白。
 

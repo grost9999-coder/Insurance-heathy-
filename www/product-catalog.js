@@ -25,10 +25,27 @@ function search(data,{query='',company='',limit=12,offset=0,browse=false}={}){
  const start=Math.max(0,Math.floor(Number(offset)||0)),size=Math.max(1,Math.min(100,Number(limit)||12));
  const page=matches.slice(start,start+size);page.total=matches.length;return page;
 }
+function loadScript(src){return new Promise((resolve,reject)=>{const s=root.document.createElement('script');s.src=src;const timeout=setTimeout(()=>{s.remove();reject(new Error('商品目錄載入逾時，請重試。'));},30000);s.onload=()=>{clearTimeout(timeout);resolve();};s.onerror=()=>{clearTimeout(timeout);s.remove();reject(new Error('商品目錄無法載入，請檢查檔案或網路後重試。'));};root.document.head.appendChild(s);});}
+function assemble(manifest,shards){
+ if(!manifest||!Array.isArray(manifest.shards)||!Array.isArray(shards)||shards.length!==manifest.shards.length)throw new Error('商品目錄格式不正確。');
+ const products=shards.flat();
+ if(products.length!==manifest.count||manifest.shards.some((sh,i)=>!Array.isArray(shards[i])||shards[i].length!==sh.count))throw new Error('商品目錄不完整，未以部分目錄配對。');
+ return {...manifest,products};
+}
 function load(){
  if(root.PolicyProductCatalogData)return Promise.resolve(root.PolicyProductCatalogData);
+ if(root.PolicyProductCatalogManifest&&Array.isArray(root.PolicyProductCatalogShards)&&root.PolicyProductCatalogShards.length===root.PolicyProductCatalogManifest.shards.length){try{root.PolicyProductCatalogData=assemble(root.PolicyProductCatalogManifest,root.PolicyProductCatalogShards);return Promise.resolve(root.PolicyProductCatalogData);}catch(e){/* fall through to script loading */}}
  if(pending)return pending;
- pending=new Promise((resolve,reject)=>{const s=root.document.createElement('script');s.src='product-catalog-data.js';const timeout=setTimeout(()=>{s.remove();pending=null;reject(new Error('商品目錄載入逾時，請重試。'));},30000);s.onload=()=>{clearTimeout(timeout);if(root.PolicyProductCatalogData)resolve(root.PolicyProductCatalogData);else{pending=null;reject(new Error('商品目錄格式不正確。'));}};s.onerror=()=>{clearTimeout(timeout);s.remove();pending=null;reject(new Error('商品目錄無法載入，請檢查檔案或網路後重試。'));};root.document.head.appendChild(s);});return pending;
+ pending=(async()=>{
+  await loadScript('product-catalog-manifest.js');
+  const manifest=root.PolicyProductCatalogManifest;
+  if(!manifest||!Array.isArray(manifest.shards))throw new Error('商品目錄格式不正確。');
+  root.PolicyProductCatalogShards=[];
+  for(const shard of manifest.shards)await loadScript(shard.file);
+  root.PolicyProductCatalogData=assemble(manifest,root.PolicyProductCatalogShards);
+  return root.PolicyProductCatalogData;
+ })().catch(err=>{pending=null;root.PolicyProductCatalogData=undefined;root.PolicyProductCatalogShards=[];throw err;});
+ return pending;
 }
-return {norm,insurer,companyMatches,companies,search,load};
+return {norm,insurer,companyMatches,companies,search,load,assemble};
 });
