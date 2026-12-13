@@ -1,7 +1,9 @@
 /* Evidence-based advisor review. Amounts come only from confirmed coverage
    fields; unknown is never treated as zero, and no policy term or claim
    outcome is inferred from a product name. */
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.PolicyReview=api;})(globalThis,function(){
+(function(root,factory){const api=factory(root);if(typeof module==='object'&&module.exports)module.exports=api;else root.PolicyReview=api;})(globalThis,function(root){
+let Benefit=root.PolicyBenefitStructure||null;
+if(!Benefit&&typeof require==='function'){try{Benefit=require('./benefit-structure.js');}catch(e){Benefit=null;}}
 'use strict';
 const groups=[
  {key:'death',name:'一般身故保障',unit:'元'},
@@ -21,7 +23,8 @@ const groups=[
 ];
 function evidence(client,key){const policies=client.policies||[],known=policies.filter(p=>Array.isArray(p.cov?.[key])&&p.cov[key][0]!=null&&Number.isFinite(p.cov[key][0]));return {known:known.map(p=>({id:p.id,company:p.insurer||'公司待補',policyNo:p.no||'號碼待補',value:p.cov[key].slice()})),total:known.reduce((s,p)=>s+p.cov[key][0],0),complete:policies.length>0&&known.length===policies.length&&policies.every(p=>p.covEvidence?.[key]?.complete!==false),missing:policies.filter(p=>!known.includes(p)||p.covEvidence?.[key]?.complete===false).length};}
 function focusOf(name){return /手術/.test(name)?'核對住院與門診手術是否分列、手術定義與給付倍數表；首頁保額不是每次手術固定可領金額。':/意外|傷害/.test(name)?'核對意外身故／失能、傷害醫療與骨折是否各有承保；疾病事故不能由名稱推成意外保障。':/癌/.test(name)?'核對初期與重度癌症、一次金及療程給付的定義和等待期。':/住院|醫療|健康/.test(name)?'核對疾病與意外住院、病房費、雜費、手術及自負額；計劃數字須對照該版本給付表。':/失能|長照|長期照顧/.test(name)?'核對失能等級、給付期間與免責期；疾病與意外失能常分開承保。':/年金|還本|生存/.test(name)?'核對給付起始年齡、保證期間與身故退還機制。':'核對承保事故、保險期間與給付條件，不能只依名稱認定保障。';}
-function build(client){
+function build(input){
+ const client=Benefit?Benefit.applyClient(input):input;
  const policies=client.policies||[],facts=groups.map(g=>({...g,...evidence(client,g.key)}));
  const byKey={};facts.forEach(f=>byKey[f.key]=f);
  const a=client.assume||{},assumeOk=client.assumptionsConfirmed===true&&[a.income,a.debt,a.years].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0);
@@ -95,7 +98,7 @@ function build(client){
  const summaryCounts={空白:0,不足:0,有保障:0,待確認:0,'部分待確認':0};
  summary.forEach(s=>summaryCounts[s.status]++);
 
- return {summary,summaryCounts,policyCount:policies.length,extractedRiders,knownAmountCount,reviewPoints,facts,overview:facts,needs,terms,upsell,recommendations,missing,scenarios,termReviews,needGaps,needsProfile:goals.confirmed?{age:goals.age,note:goals.note}:null,budget,annualPremium,budgetRemaining,claimCases:claimCases.slice(0,5),riskCases,next:policies.length?'請補拍保障給付表、住院醫療附約計劃表、手術倍數表與適用版本條款；加保前再確認健康告知、職業、既有保障及可負擔保費。':'先拍攝保單首頁、附約明細及保障給付頁。'};
+ return {summary,summaryCounts,policyCount:policies.length,extractedRiders,knownAmountCount,reviewPoints,facts,overview:facts,needs,terms,upsell,recommendations,missing,scenarios,termReviews,needGaps,needsProfile:goals.confirmed?{age:goals.age,note:goals.note}:null,budget,annualPremium,budgetRemaining,claimCases:claimCases.slice(0,5),riskCases,benefitDerivations:policies.flatMap(p=>(p.benefitDerivations||[]).map(d=>({...d,company:p.insurer||'公司待補'}))),next:policies.length?'金額依條款給付結構自動判斷並標示出處；查無條款給付結構的商品維持待確認，請核對適用版本條款。加保前再確認健康告知、職業、既有保障及可負擔保費。實際理賠依保單條款與保險公司認定。':'先拍攝保單首頁與附約明細，系統依條款給付結構自動判斷金額。'};
 }
 return {build,evidence};
 });
