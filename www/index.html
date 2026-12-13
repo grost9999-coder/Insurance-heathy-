@@ -1291,7 +1291,7 @@ function updateWs(){
   $('#report-runtime').textContent='健檢報告 4.0 · 程式版本 '+(window.PolicyBuildInfo?.revision||'未標示')+' · '+(window.PolicyReview?'案例引擎已載入':'案例引擎未載入')+' · '+(window.PolicyTerms?'條款引擎已載入':'條款引擎未載入');
   termsUi?.render();
   renderAdvisorReview(CL);
-  const details='<p class="note">已建檔 '+CL.policies.length+' 張保單。未知金額保留待確認。</p>'+benefitHTML(CL);$('#benefit-overview').innerHTML=details;$('#benefit-gaps').innerHTML=details;
+  const derivedCL=window.PolicyBenefitStructure?window.PolicyBenefitStructure.applyClient(CL):CL;const details='<p class="note">已建檔 '+CL.policies.length+' 張保單。未知金額保留待確認。</p>'+benefitHTML(derivedCL);$('#benefit-overview').innerHTML=details;$('#benefit-gaps').innerHTML=details;
   renderNeeds(CL);
   const R=compute(CL);
   renderOverview(CL,R); renderGaps(CL,R); renderChart(CL,R); renderEvents(CL); renderPremium(CL);
