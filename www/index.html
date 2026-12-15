@@ -14,6 +14,13 @@ img{max-width:100%}
 #product-directory input,#addform input{min-width:0;max-width:100%;box-sizing:border-box}
 @media(max-width:480px){#product-directory .addform,#addform{grid-template-columns:minmax(0,1fr)}}
 .ref-item{min-width:0;margin:0}.ref-item figcaption{overflow-wrap:anywhere;font-size:12px}.ref-item button{min-height:40px}
+
+.insurance-guide{box-sizing:border-box;width:min(720px,calc(100% - 24px));max-height:calc(100dvh - 40px);padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);overflow:auto;overflow-wrap:anywhere}
+.insurance-guide::backdrop{background:rgba(0,0,0,.5)}
+.insurance-guide:not([open]){display:none}
+.insurance-guide header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.insurance-guide details{margin:14px 0;padding:12px;background:var(--card,#fff);border:1px solid var(--line);border-radius:10px}
+.insurance-guide summary{cursor:pointer;font-weight:600}.insurance-guide li{margin:12px 0}.insurance-guide a{color:var(--accent);text-decoration:underline}.insurance-guide input{width:100%;box-sizing:border-box}
 </style>
 <title>保單健檢</title>
 <style>
@@ -282,6 +289,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
       <div><p class="eyebrow">客戶保單健檢</p><h1>保單健檢</h1></div>
       <p id="where" class="where"></p>
     </header>
+    <div class="card"><h2>看懂保險</h2><p>保障什麼、怎麼理賠，用簡單例子一次看懂。</p><button class="btn primary" type="button" data-open-guide>開始了解</button></div>
     <div id="home-stats" class="stats"></div>
     <div class="tools">
       <input id="q" type="search" placeholder="搜尋客戶姓名" aria-label="搜尋客戶">
@@ -310,6 +318,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
       <h1 id="nm-show" hidden></h1>
     </div>
     <div class="actions" style="margin-top:6px;align-items:center"><button id="save-now" class="btn sm" type="button">立即儲存</button><span id="saved" class="where" role="status">變更會自動儲存</span></div>
+    <button class="btn sm" type="button" data-open-guide>看懂保險與理賠</button>
     <nav class="tabs" role="tablist" aria-label="檢視">
       <button role="tab" data-tab="overview">總覽</button>
       <button role="tab" data-tab="gaps">缺口</button>
@@ -452,6 +461,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
 <script src="policy-ocr.js"></script>
 <script src="benefit-structure.js"></script>
 <script src="policy-review.js"></script>
+<script src="insurance-guide.js"></script>
 <script src="policy-terms.js"></script>
 <script src="terms-reader.js"></script>
 <script src="terms-ui.js"></script>
@@ -1320,6 +1330,8 @@ function renderHome(){
 }
 
 /* ================= navigation ================= */
+const insuranceGuide=globalThis.InsuranceGuide.mount(document,()=>{if(CL){showTab('overview');}else{goHome();$('#newc-name').focus();}});
+document.querySelectorAll('[data-open-guide]').forEach(button=>button.addEventListener('click',()=>insuranceGuide.open(!!CL)));
 function showSection(id){ ['v-lock','v-home','v-ws'].forEach(s=>{ $('#'+s).hidden=(s!==id); }); }
 let TAB='overview';
 function showTab(t){
