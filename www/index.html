@@ -1518,7 +1518,7 @@ function captureOcrDraft(){
   ocrDraft.type=$('#ocr-type').value;
   for(const [id,key]of [['insurer','insurer'],['no','no'],['name','name'],['freq','freq'],['start','start'],['insured','insured'],['holder','holder']])ocrDraft[key]=$('#ocr-'+id).value.trim();
   ocrDraft.prem=$('#ocr-prem').value===''?null:Number($('#ocr-prem').value);
-  ocrDraft.riders=[...document.querySelectorAll('.ocr-rider-row')].map((el,i)=>({name:el.querySelector('[data-ocr-rider-name]').value.trim(),cat:el.querySelector('[data-ocr-rider-cat]').value,main:el.querySelector('[data-ocr-rider-main]').checked?1:0,prem:el.querySelector('[data-ocr-rider-prem]').value===''?null:Number(el.querySelector('[data-ocr-rider-prem]').value),amt:el.querySelector('[data-ocr-rider-amt]').value.trim(),term:el.querySelector('[data-ocr-rider-term]').value.trim(),code:el.querySelector('[data-ocr-rider-name]').value.trim()===ocrDraft.riders[i]?.name?(ocrDraft.riders[i]?.code||''):'',productRef:el.querySelector('[data-ocr-rider-name]').value.trim()===ocrDraft.riders[i]?.name?(ocrDraft.riders[i]?.productRef||null):null})).filter(r=>r.name);
+  ocrDraft.riders=[...document.querySelectorAll('.ocr-rider-row')].map((el,i)=>({sourceRow:ocrDraft.riders[i]?.sourceRow||'',name:el.querySelector('[data-ocr-rider-name]').value.trim(),cat:el.querySelector('[data-ocr-rider-cat]').value,main:el.querySelector('[data-ocr-rider-main]').checked?1:0,prem:el.querySelector('[data-ocr-rider-prem]').value===''?null:Number(el.querySelector('[data-ocr-rider-prem]').value),amt:el.querySelector('[data-ocr-rider-amt]').value.trim(),term:el.querySelector('[data-ocr-rider-term]').value.trim(),code:el.querySelector('[data-ocr-rider-name]').value.trim()===ocrDraft.riders[i]?.name?(ocrDraft.riders[i]?.code||''):'',productRef:el.querySelector('[data-ocr-rider-name]').value.trim()===ocrDraft.riders[i]?.name?(ocrDraft.riders[i]?.productRef||null):null})).filter(r=>r.name);
   ocrDraft.cov={};OCR_FIELDS.forEach(([k])=>{const els=[...document.querySelectorAll('[data-ocr-cov="'+k+'"]')];const values=els.map(el=>el.value===''?null:Number(el.value));if(values.some(v=>v!==null))ocrDraft.cov[k]=values;});
 }
 async function prepareOcrImage(file,mode='gray'){
@@ -1597,7 +1597,7 @@ function renderOcrDraft(){
   $('#ocr-cat').value=ocrDraft.riders[0]?.cat||'med';$('#ocr-text').value=ocrDraft.raw||'';
   $('#ocr-warnings').textContent=[...ocrDraft.warnings,...ocrDraft.notes].join(' ');
   const catOpts=[['med','醫療'],['acc','意外'],['life','壽險與儲蓄']];
-  $('#ocr-riders').innerHTML=ocrDraft.riders.map(r=>'<div class="ocr-rider-row"><label class="field">險種名稱<input data-ocr-rider-name value="'+esc(r.name)+'"></label><label class="field">分類<select data-ocr-rider-cat>'+catOpts.map(([k,n])=>'<option value="'+k+'"'+(r.cat===k?' selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="ocr-main"><input type="radio" name="ocr-main-rider" data-ocr-rider-main'+(r.main?' checked':'')+'>主約</label><label class="field">表列保額／計劃<input data-ocr-rider-amt value="'+esc(r.amt||'')+'"></label><label class="field">每期保費（元）<input type="number" min="0" data-ocr-rider-prem value="'+(r.prem??'')+'"></label><label class="field">繳費年期<input data-ocr-rider-term value="'+esc(r.term||'')+'"></label></div>').join('')||'<p class="note">此文件沒有辨識出險種。批註書匯入時只附加紀錄。</p>';
+  $('#ocr-riders').innerHTML=ocrDraft.riders.map(r=>'<div class="ocr-rider-row">'+(r.sourceRow?'<details><summary>核對原表文字</summary><p>'+esc(r.sourceRow)+'</p></details>':'')+'<label class="field">險種名稱<input data-ocr-rider-name value="'+esc(r.name)+'"></label><label class="field">分類<select data-ocr-rider-cat>'+catOpts.map(([k,n])=>'<option value="'+k+'"'+(r.cat===k?' selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="ocr-main"><input type="radio" name="ocr-main-rider" data-ocr-rider-main'+(r.main?' checked':'')+'>主約</label><label class="field">表列保額／計劃<input data-ocr-rider-amt value="'+esc(r.amt||'')+'"></label><label class="field">每期保費（元）<input type="number" min="0" data-ocr-rider-prem value="'+(r.prem??'')+'"></label><label class="field">繳費年期<input data-ocr-rider-term value="'+esc(r.term||'')+'"></label></div>').join('')||'<p class="note">此文件沒有辨識出險種。批註書匯入時只附加紀錄。</p>';
   $('#ocr-covs').innerHTML=FIELDS.map(f=>'<label class="field" style="margin-top:8px">'+esc(f.n)+'（元）<input type="number" min="0" inputmode="decimal" data-ocr-cov="'+f.k+'" data-bound="0" value="'+(ocrDraft.cov[f.k]?.[0]??'')+'">'+(f.range?'<span>上限（有區間才填）</span><input type="number" min="0" inputmode="decimal" data-ocr-cov="'+f.k+'" data-bound="1" value="'+(ocrDraft.cov[f.k]?.[1]??'')+'">':'')+'</label>').join('');
   $('#ocr-import-result').textContent='';$('#ocr-save-incomplete').checked=false;
   $('#ocr-preview').hidden=false;
@@ -1629,7 +1629,7 @@ $('#ocr-go').addEventListener('click',async()=>{
       try{
         let data;
         if(native){const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('圖片讀取失敗。'));reader.onabort=()=>reject(new Error('圖片讀取已取消。'));reader.readAsDataURL(pages[i]);});data=await window.Capacitor.registerPlugin('PolicyVision').recognize({base64});
-          if(data.text?.trim()&&(Number(data.confidence)<80||!PolicyOCR.parse(data.text).no)){
+          if(data.text?.trim()&&(Number(data.confidence)<80||!PolicyOCR.parse(data.text).no||PolicyOCR.parse(data.text).warnings.some(w=>/欄位順序|高於文件合計|不一致/.test(w)))){
             try{
               const adaptive=await prepareOcrImage(pages[i],'adaptive');
               const improvedBase64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(adaptive);});
@@ -1670,7 +1670,7 @@ $('#ocr-import').addEventListener('click',()=>{
   if(d.type!=='endorsement'&&!d.riders.length){if(!d.name)return fail('請先補上商品名稱。');d.riders=[{name:d.name,cat:$('#ocr-cat').value,main:1,prem:null,amt:'',term:'',code:''}];}
   if(d.type!=='endorsement'&&!d.riders.some(r=>r.main))d.riders[0].main=1;
   const known=d.riders.filter(r=>r.prem!==null), sum=known.reduce((s,r)=>s+r.prem,0);
-  if(d.type!=='endorsement'&&d.prem!==null&&known.length===d.riders.length&&sum!==d.prem)return fail('險種保費加總與每期保費合計不一致，請修正後再匯入。');
+  if(d.type!=='endorsement'&&d.prem!==null&&(sum>d.prem||(known.length===d.riders.length&&sum!==d.prem)))return fail('險種保費加總與每期保費合計不一致，請修正後再匯入。');
   if(d.type!=='endorsement'&&d.prem!==null&&known.length<d.riders.length){d.reportedPremiumTotal=d.prem;d.notes=[...new Set([...d.notes,'表列合計保費 '+d.prem+' 元；部分險種保費待補，不以合計推算分項。'])];}
   const matches=d.no?CL.policies.filter(p=>PolicyOCR.key(p.no)===PolicyOCR.key(d.no)):[];
   if(matches.length>1)return fail('現有資料有多筆相同保單號碼，請先整理後再匯入。');

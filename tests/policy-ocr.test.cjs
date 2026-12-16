@@ -1,5 +1,25 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const OCR=require('../www/policy-ocr');
 const {cover,endorsement}=require('./fixtures.cjs');
+test('table header prevents a quantity or payment term from becoming premium',()=>{
+ const d=OCR.parse('保單號碼 N123456789\n保險項目 份數 保額 保費 繳費年限\n測試意外傷害保險附約 1 1,500,000 2,000 20\n合計保費 2,000');
+ assert.equal(d.riders[0].amt,'1,500,000');assert.equal(d.riders[0].prem,2000);assert.equal(d.riders[0].term,'20年');assert.match(d.riders[0].sourceRow,/1,500,000/);
+ const b=OCR.parse('保險項目 繳費年期 保額 保費\n測試終身醫療保險 20 30萬元 7,290');
+ assert.equal(b.riders[0].amt,'30萬元');assert.equal(b.riders[0].prem,7290);assert.equal(b.riders[0].term,'20年');
+});
+test('policy report columns retain name and date positions instead of extracting arbitrary numbers',()=>{
+ const d=OCR.parse('險種代碼及名稱 繳費年期 保額 被保險人 生效日 保費 投保年齡\n測試重大疾病保險 20 30萬元 測試甲 113/06/24 7,290 25');
+ assert.equal(d.riders[0].prem,7290);assert.equal(d.riders[0].amt,'30萬元');assert.equal(d.riders[0].term,'20年');
+});
+test('ambiguous extra cells and malformed comma groups remain unassigned',()=>{
+ const d=OCR.parse('測試意外傷害保險附約 1 1,500,000 2,000 20\n合計保費 2,000');
+ assert.equal(d.riders[0].prem,null);assert.equal(d.riders[0].amt,'');assert.match(d.warnings.join(''),/欄位順序/);
+ assert.equal(OCR.amount('1,50,000'),null);assert.equal(OCR.amount('1，500，000'),1500000);
+ const bad=OCR.parse('測試傷害保險附約 1 1,500,000\n合計保費 17,933');assert.equal(bad.riders[0].prem,null);assert.match(bad.warnings.join(''),/高於文件合計/);
+});
+test('wrapped headers and separately printed name labels remain readable',()=>{
+ const d=OCR.parse('保單號碼\nN123456789\n被保險人姓名:測試甲\n要保人 姓名:測試乙\n保險項目\n繳費年期\n保額\n保費\n測試醫療保險 20 30 萬元 7,290');
+ assert.equal(d.no,'N123456789');assert.equal(d.insured,'測試甲');assert.equal(d.holder,'測試乙');assert.equal(d.riders[0].prem,7290);assert.equal(d.riders[0].amt,'30萬元');
+});
 test('spaced Traditional Chinese, cover table, main/riders, dates and plan',()=>{const d=OCR.parse(cover);assert.equal(d.no,'N123456789');assert.equal(d.insurer,'南山人壽');assert.equal(d.riders.length,4);assert.deepEqual(d.riders.map(r=>r.prem),[8000,7000,3000,5000]);assert.equal(d.prem,23000);assert.equal(d.start,'104/12/01');assert.equal(d.riders[3].amt,'計劃 15');assert.equal(d.riders[3].term,'24年');assert.equal(d.riders.filter(r=>r.main).length,1);assert.deepEqual(d.cov,{});});
 test('endorsement attaches without modifying contract or benefits',()=>{const p={...OCR.parse(cover),id:'p',cov:{medExp:[100000]}};const d=OCR.parse(endorsement);assert.equal(d.type,'endorsement');assert.equal(d.no,'N123456789');assert.equal(d.endorsementDate,'108/10/14');const m=OCR.merge(p,d);assert.equal(m.start,p.start);assert.deepEqual(m.riders,p.riders);assert.deepEqual(m.cov,p.cov);assert.match(m.notes[0],/職業/);assert.equal(OCR.merge(m,d).notes.length,m.notes.length);});
 test('duplicate reimport preserves manual corrections',()=>{const p=OCR.parse(cover);p.riders[0].prem=9000;p.cov={medExp:[12345]};const m=OCR.merge(p,OCR.parse(cover));assert.equal(m.riders.length,4);assert.equal(m.riders[0].prem,9000);assert.deepEqual(m.cov,p.cov);});
@@ -11,3 +31,5 @@ test('OCR candidate selection rewards usable policy fields over unrelated text',
 test('wrapped numeric table cells stay with their product',()=>{const d=OCR.parse('保單號碼 N123456789\n南山人壽手術醫療終身保險\n600\n7,758\n20\n南山人壽住院醫療保險附約\n計劃 15\n5,826\n24');assert.equal(d.riders.length,2);assert.equal(d.riders[0].prem,7758);assert.equal(d.riders[1].prem,5826);assert.equal(d.riders[1].term,'24年');});
 test('hospitalization causes are distinct and legacy cancer treatment is not reassigned',()=>{const d=OCR.parse('疾病住院日額:1000\n意外住院日額:2000\n癌症住院日額:3000\n癌症化學治療:4000');assert.deepEqual(d.cov.hospDaily,[1000]);assert.deepEqual(d.cov.accHosp,[2000]);assert.deepEqual(d.cov.cancerHosp,[3000]);assert.deepEqual(d.cov.cancerChemo,[4000]);assert.equal(d.cov.cancerTx,undefined);});
 test('explicit benefit amounts retain ranges and separate critical illness from major disease',()=>{const p=require('../www/policy-ocr.js');const t='疾病住院日額 1,000\n意外住院日額 2,000\n癌症住院日額 3,000\n住院醫療雜費限額 50,000～200,000\n重大傷病一次金 50萬元\n重大疾病一次金 30萬元';const d=p.parse(t);assert.deepEqual(d.cov.medExp,[50000,200000]);assert.deepEqual(d.cov.criticalIllness,[500000]);assert.deepEqual(d.cov.major,[300000]);assert.deepEqual(d.cov.cancerHosp,[3000]);assert.deepEqual(p.benefits('住院日額 1000 2000'),{});assert.deepEqual(p.benefits('疾病住院日額 1000\n疾病住院日額 2000\n疾病住院日額 1000'),{});});
+
+test('vertically separated report cells keep the printed six-column order',()=>{const d=OCR.parse('險種代碼及名稱 繳費年期 保額 被保險人 生效日 保費 投保年齡\n測試重大疾病保險\n20\n30萬元\n測試甲\n113/06/24\n7,290\n25');assert.equal(d.riders[0].prem,7290);assert.equal(d.riders[0].amt,'30萬元');assert.equal(d.riders[0].term,'20年');});

@@ -55,3 +55,11 @@ test('terms parsing, version confirmation, plan application, needs and cases con
 
 
 test('insurance guide opens from home and customer report without changing customer records',async()=>{const a=await app([]);const before=JSON.stringify(a.clients());a.q('#back').click();a.q('#v-home [data-open-guide]').click();assert.equal(a.q('#insurance-guide').open,true);assert.match(a.q('[data-guide-personal-note]').textContent,/先選擇/);a.q('[data-guide-personal]').click();assert.equal(a.q('#insurance-guide').open,false);assert.equal(a.q('#v-home').hidden,false);a.q('.crow').click();a.q('#v-ws [data-open-guide]').click();assert.match(a.q('[data-guide-personal-note]').textContent,/待確認/);a.q('[data-guide-personal]').click();assert.equal(a.q('#t-overview').hidden,false);assert.equal(JSON.stringify(a.clients()),before);a.dom.window.close();});
+
+test('reviewed imports reject an oversized partial premium sum and persist corrected values',async()=>{
+ const a=await app([cover]);await a.run(1);
+ assert.match(a.q('#ocr-riders').textContent,/核對原表文字/);
+ const premiums=a.w.document.querySelectorAll('[data-ocr-rider-prem]');premiums[0].value='1500000';premiums[3].value='';
+ a.q('#ocr-import').click();assert.equal(a.clients()[0].policies.length,0);assert.match(a.q('#ocr-import-result').textContent,/不一致/);
+ premiums[0].value='8000';a.q('#ocr-import').click();assert.equal(a.clients()[0].policies.length,1);assert.equal(a.clients()[0].policies[0].riders[0].prem,8000);assert.equal(a.clients()[0].policies[0].riders[3].prem,null);assert.match(a.q('#advisor-review').textContent,/已建檔 1 張/);a.dom.window.close();
+});
