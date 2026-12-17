@@ -33,3 +33,32 @@ test('hospitalization causes are distinct and legacy cancer treatment is not rea
 test('explicit benefit amounts retain ranges and separate critical illness from major disease',()=>{const p=require('../www/policy-ocr.js');const t='疾病住院日額 1,000\n意外住院日額 2,000\n癌症住院日額 3,000\n住院醫療雜費限額 50,000～200,000\n重大傷病一次金 50萬元\n重大疾病一次金 30萬元';const d=p.parse(t);assert.deepEqual(d.cov.medExp,[50000,200000]);assert.deepEqual(d.cov.criticalIllness,[500000]);assert.deepEqual(d.cov.major,[300000]);assert.deepEqual(d.cov.cancerHosp,[3000]);assert.deepEqual(p.benefits('住院日額 1000 2000'),{});assert.deepEqual(p.benefits('疾病住院日額 1000\n疾病住院日額 2000\n疾病住院日額 1000'),{});});
 
 test('vertically separated report cells keep the printed six-column order',()=>{const d=OCR.parse('險種代碼及名稱 繳費年期 保額 被保險人 生效日 保費 投保年齡\n測試重大疾病保險\n20\n30萬元\n測試甲\n113/06/24\n7,290\n25');assert.equal(d.riders[0].prem,7290);assert.equal(d.riders[0].amt,'30萬元');assert.equal(d.riders[0].term,'20年');});
+
+test('hundreds, plans, shares and units remain distinct without inventing claim amounts',()=>{
+ const d=OCR.parse('保險項目 繳費年期 保額 保費\nDHI 南山人壽意外傷害醫療日額給付附加條款 1 20百元 95\nHS 南山人壽住院醫療保險附約 55 20計劃 447\n20PCHI 南山人壽全心守護醫療終身保險 20 1單位 2,380\n1HSDD 南山人壽自負額住院醫療健康保險附約 50 1份 69');
+ assert.equal(d.riders.length,4);assert.deepEqual(d.riders.map(r=>r.prem),[95,447,2380,69]);assert.deepEqual(d.riders.map(r=>r.code),['DHI','HS','20PCHI','1HSDD']);
+ assert.deepEqual(d.riders.map(r=>r.amountMeta.kind),['money','plan','units','shares']);assert.equal(d.riders[0].amountMeta.value,2000);assert.equal(d.riders[1].amountMeta.monetary,false);assert.deepEqual(d.cov,{});
+ assert.equal(OCR.amount('0.216萬元'),2160);assert.equal(OCR.amount('20百元'),2000);assert.equal(OCR.amount('20計劃'),null);assert.equal(OCR.amount('1單位'),null);
+});
+test('benefit payment clauses and parenthesized product versions are not discarded',()=>{
+ const d=OCR.parse('AMN 南山人壽新傷害醫療保險金附加條款 3萬元 71 1\n南山人壽測試終身壽險（定期給付型） 0.216萬元 0 6');
+ assert.equal(d.riders.length,2);assert.equal(d.riders[0].code,'AMN');assert.equal(d.riders[0].prem,71);assert.match(d.riders[1].name,/定期給付型/);assert.equal(d.riders[1].prem,0);
+});
+test('one photograph with separate policy blocks becomes separate documents',()=>{
+ const raw='南山人壽\n保單號碼 N123456789\n被保險人 測試甲\n測試醫療保險 1000 200 20\n合計保費 200\n保單號碼 N987654321\n被保險人 測試乙\n測試傷害保險附約 1000000 300 1\n合計保費 300';
+ const docs=OCR.pages(raw);assert.equal(docs.length,2);assert.deepEqual(docs.map(d=>d.no),['N123456789','N987654321']);assert.deepEqual(docs.map(d=>d.prem),[200,300]);assert.deepEqual(docs.map(d=>d.insured),['測試甲','測試乙']);
+ const company=OCR.pages('南山人壽 N123456789（幣別：新台幣）\n測試醫療保險 1000 200\n南山人壽 N987654321（幣別：新台幣）\n測試傷害保險附約 1000000 300');assert.equal(company.length,2);
+});
+test('identity conflicts cannot transfer notes, riders or amounts into an existing policy',()=>{
+ const a={no:'N123456789',insurer:'南山人壽',insured:'測試甲',notes:['original'],riders:[],cov:{}};
+ const b={...a,insured:'測試乙',notes:['private'],riders:[{name:'other'}],cov:{death:[1000000]}};
+ assert.equal(OCR.identityCompatible(a,b),false);const merged=OCR.merge(a,b);assert.deepEqual(merged.riders,[]);assert.deepEqual(merged.cov,{});assert.deepEqual(merged.notes,['original']);assert.match(merged.warnings.join(''),/停止/);
+});
+test('calendar validation handles ROC leap years and rejects impossible dates',()=>{
+ assert.equal(OCR.validDate('113/02/29'),true);assert.equal(OCR.validDate('112/02/29'),false);assert.equal(OCR.validDate('115/13/01'),false);assert.equal(OCR.validDate('115/04/31'),false);assert.equal(OCR.validDate('115/12/17'),true);
+});
+
+test('unread payment frequency stays unknown and Chinese twelve-month labels identify annual frequency',()=>{
+ assert.equal(OCR.parse('測試醫療保險 1000 200').freq,'');assert.match(OCR.parse('測試醫療保險 1000 200').warnings.join(''),/未讀到繳別/);
+ assert.equal(OCR.parse(cover).freq,'年繳');assert.equal(OCR.parse('每陸個月\n測試醫療保險 1000 200').freq,'半年繳');assert.equal(OCR.parse('月繳\n測試醫療保險 1000 200').freq,'月繳');
+});

@@ -63,3 +63,17 @@ test('reviewed imports reject an oversized partial premium sum and persist corre
  a.q('#ocr-import').click();assert.equal(a.clients()[0].policies.length,0);assert.match(a.q('#ocr-import-result').textContent,/不一致/);
  premiums[0].value='8000';a.q('#ocr-import').click();assert.equal(a.clients()[0].policies.length,1);assert.equal(a.clients()[0].policies[0].riders[0].prem,8000);assert.equal(a.clients()[0].policies[0].riders[3].prem,null);assert.match(a.q('#advisor-review').textContent,/已建檔 1 張/);a.dom.window.close();
 });
+
+test('multiple policies on one photograph can be imported individually',async()=>{
+ const a=await app([cover+'\n'+cover.replace(/N123456789/g,'N987654321')]);await a.run(1);assert.equal(a.q('#ocr-doc').options.length,2);a.q('#ocr-import').click();assert.equal(a.clients()[0].policies.length,1);assert.equal(a.q('#ocr-doc').options.length,1);a.q('#ocr-import').click();assert.equal(a.clients()[0].policies.length,2);assert.match(a.q('#advisor-review').textContent,/已建檔 2 張/);a.dom.window.close();
+});
+test('same number with conflicting insured people stays separate and cannot merge on import',async()=>{
+ const a=await app([cover,cover.replace(/測試甲/g,'測試丙')]);await a.run(2);assert.equal(a.q('#ocr-doc').options.length,2);a.q('#ocr-import').click();assert.equal(a.clients()[0].policies.length,1);a.q('#ocr-import').click();assert.match(a.q('#ocr-import-result').textContent,/被保險人不同/);assert.equal(a.clients()[0].policies.length,1);assert.equal(a.clients()[0].policies[0].insured,'測試甲');a.dom.window.close();
+});
+test('impossible corrected dates are blocked while real leap dates save',async()=>{
+ const a=await app([cover]);await a.run(1);a.q('#ocr-start').value='112/02/29';a.q('#ocr-import').click();assert.equal(a.clients()[0].policies.length,0);assert.match(a.q('#ocr-import-result').textContent,/有效日期/);a.q('#ocr-start').value='113/02/29';a.q('#ocr-import').click();assert.equal(a.clients()[0].policies[0].start,'113/02/29');a.dom.window.close();
+});
+
+test('unread payment frequency remains pending after import instead of assuming an annual premium',async()=>{
+ const a=await app([cover.replace('每拾貳個月','')]);await a.run(1);assert.equal(a.q('#ocr-freq').value,'');a.q('#ocr-import').click();assert.equal(a.clients()[0].policies[0].freq,'');assert.match(a.q('#stats').textContent,/待確認/);assert.match(a.q('#advisor-review').textContent,/年繳保費：待補/);a.dom.window.close();
+});
