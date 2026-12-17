@@ -383,7 +383,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
         </div>
       </div>
       <details class="card pol" id="product-directory"><summary style="cursor:pointer;font-weight:700">商品目錄與條款搜尋</summary>
-<p class="note">依你提供的商品整理表收錄 42 家公司、14,320 筆資料，涵蓋範圍未完整，缺漏不代表沒有商品。不同版本與來源分列；目錄不含個人投保內容，不能換算理賠金額。</p>
+<p class="note" id="catalog-dataset">依你提供的商品整理表建立目錄，涵蓋範圍未完整，缺漏不代表沒有商品。不同版本與來源分列；目錄不含個人投保內容，不能換算理賠金額。</p>
 <div class="addform"><label>公司（可留空）<input id="catalog-company" placeholder="例如：南山人壽"></label><label>商品名稱或代號<input id="catalog-query" placeholder="輸入名稱或代號，例如：真獻情"></label></div>
 <p class="note" id="catalog-release">即時篩選 2.1 · 選公司後可瀏覽全部已收錄商品</p>
 <button id="catalog-search" class="btn" type="button">搜尋商品</button><p id="catalog-status" role="status"></p><div id="catalog-results"></div></details>
@@ -466,6 +466,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
 <script src="terms-reader.js"></script>
 <script src="terms-ui.js"></script>
 <script src="terms-sources.js"></script>
+<script src="product-catalog-manifest.js"></script>
 <script src="product-catalog.js"></script>
 <script src="build-info.js"></script>
 <script>
@@ -1432,11 +1433,13 @@ $('#ref-clear').addEventListener('click',()=>{if($('#ocr-go').disabled)return;cl
 $('#ocr-stop').addEventListener('click',()=>{ocrGeneration++;ocrDraft=null;ocrDocuments=[];$('#ocr-preview').hidden=true;$('#ocr-stop').disabled=true;$('#ocr-status').textContent='已取消辨識，等待目前圖片處理結束；不會匯入資料。';resetOcrProgress();});
 /* Product matching only sends queries to the bundled local catalog. */
 let catalogGeneration=0;
+if(window.PolicyProductCatalogManifest){const m=PolicyProductCatalogManifest;$('#catalog-dataset').textContent='已收錄 '+m.companies+' 家公司、'+Number(m.count).toLocaleString('zh-TW')+' 筆商品參考資料。來源：'+m.source+'。範圍未完整，缺漏不代表沒有商品；不同版本與來源分列，不含個人保費或給付金額。';}
 if(window.PolicyBuildInfo)$('#catalog-release').textContent='即時篩選 '+PolicyBuildInfo.searchVersion+' · 版本 '+PolicyBuildInfo.revision+' · 可展開全部符合商品';
 function productCard(p){
   const card=document.createElement('div');card.className='card';
   const title=document.createElement('strong');title.textContent=p.company+' · '+p.name;card.append(title);
   const meta=document.createElement('p');meta.className='note';meta.textContent=[p.code?'代號 '+p.code:'代號未提供',p.type,p.currency,p.document?'文號 '+p.document:'文號未提供',p.saleDate?'銷售日 '+p.saleDate:'銷售日未提供',p.endDate?'停售日 '+p.endDate:'停售日未提供',p.status?'原表狀態 '+p.status:'',p.reason].filter(Boolean).join(' · ');card.append(meta);
+  if(p.notes){const note=document.createElement('p');note.className='note';note.textContent='原表備註：'+p.notes;card.append(note);}
   const source=document.createElement('p');source.className='note';source.textContent='來源：'+(p.source||'未註明')+'；原表列 '+p.rows.join('、')+'。候選資料，請核對投保版本。';card.append(source);
   for(const [label,url]of [['原表條款／參考連結',p.termsUrl],['商品詳細頁',p.detailUrl]])if(/^https?:\/\//i.test(url)){const a=document.createElement('a');a.textContent=label+' ';a.href=url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
   return card;

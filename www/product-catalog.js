@@ -4,13 +4,13 @@
 const norm=s=>String(s||'').normalize('NFKC').toUpperCase().replace(/[\s\p{P}\p{S}]/gu,'').replace(/臺/g,'台');
 const insurer=s=>norm(s).replace(/保險股份有限公司|股份有限公司|保險公司|有限公司/g,'').replace(/^中國人壽$/,'凱基人壽');
 const grams=s=>new Set(Array.from({length:Math.max(0,s.length-1)},(_,i)=>s.slice(i,i+2)));
-let pending,indexed;
+let pending;const indexes=new WeakMap();
 function index(data){return data.products.map(a=>{const p=Object.fromEntries(data.fields.map((k,i)=>[k,a[i]]));return {...p,_name:norm(p.name),_company:insurer(p.company),_code:norm(p.code)};});}
 function companyMatches(name,query){const c=insurer(query),n=insurer(name);return !c||n===c||(c.length>=2&&n.startsWith(c));}
 function companies(data,query=''){const q=norm(query);return [...new Set(data.products.map(p=>p[data.fields.indexOf('company')]))].filter(n=>!q||norm(n).includes(q)||companyMatches(n,query)).sort((a,b)=>a.localeCompare(b));}
 function search(data,{query='',company='',limit=12,offset=0,browse=false}={}){
  const q=norm(query),c=insurer(company);if(!q&&!browse)return [];if(!q&&!c)return [];
- const items=data===root.PolicyProductCatalogData?(indexed||(indexed=index(data))):index(data);const g=grams(q);
+ let items=indexes.get(data);if(!items){items=index(data);indexes.set(data,items);}const g=grams(q);
  const matches=items.filter(p=>companyMatches(p.company,company)).map(p=>{
  let score=0,reason='';
  if(!q&&browse){score=1;reason='公司商品清單';}
@@ -37,7 +37,7 @@ function load(){
  if(root.PolicyProductCatalogManifest&&Array.isArray(root.PolicyProductCatalogShards)&&root.PolicyProductCatalogShards.length===root.PolicyProductCatalogManifest.shards.length){try{root.PolicyProductCatalogData=assemble(root.PolicyProductCatalogManifest,root.PolicyProductCatalogShards);return Promise.resolve(root.PolicyProductCatalogData);}catch(e){/* fall through to script loading */}}
  if(pending)return pending;
  pending=(async()=>{
-  await loadScript('product-catalog-manifest.js');
+  if(!root.PolicyProductCatalogManifest)await loadScript('product-catalog-manifest.js');
   const manifest=root.PolicyProductCatalogManifest;
   if(!manifest||!Array.isArray(manifest.shards))throw new Error('商品目錄格式不正確。');
   root.PolicyProductCatalogShards=[];
