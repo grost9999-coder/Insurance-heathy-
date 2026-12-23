@@ -66,11 +66,13 @@
     if(!draft.start){const m=t.match(/民國\s*\d{2,3}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日\s*契約始期/);if(m)draft.start=date(m[0]);}
     let layout=null;
     const explicit=field('商品名稱|險種名稱|主契約|主約').replace(/\s+民國.*$/,'').trim();
-    const reject=/本契約|本保險契約|當期|保費請|應於|收據|不分紅|分配|注意|本附約|股份|繳費/;
-    const add=(name,tail,main,code='')=>{
+    const reject=/本契約|本保險契約|當期|保費請|應於|收據|不分紅|分配|注意|本附約|股份|繳費|服務專線|統一編號/;
+    const productCue=/醫療|傷害|意外|癌症?|手術|住院|日額|健康|長期照顧|長照|重大疾病|重大傷病|壽險|年金|豁免|骨折|失能|生存|終身|定期|退休|養老|還本|附約|附加|給付|看護|照護/;
+    const add=(name,tail,main,code='',explicitLabel=false)=>{
       name=name.replace(/\s/g,'').replace(/^[主附][:約]*/,'');
       if((name.match(/附約/g)||[]).length>1){draft.warnings.push('同一列疑似串接多個附約名稱，已停止建立該險種；請依原圖分列後重試。');return;}
-      if(name.length<5||name.length>65||reject.test(name)||!/保險|壽險|附約|年金|附加條款|批註條款/.test(name))return;
+      const companyKey=key(company),candidateKey=key(name),companyOnly=companyKey&&(candidateKey===companyKey||candidateKey===companyKey+'保險');
+      if(name.length<5||name.length>65||reject.test(name)||/(?:股份有限公司|有限公司|服務專線)$/.test(name)||companyOnly||(!explicitLabel&&!productCue.test(name))||!/保險|壽險|附約|年金|附加條款|批註條款/.test(name))return;
       const previous=draft.riders.find(r=>key(r.name)===key(name));
       const values=rowValues(tail,layout);
       const r={sourceRow:(name+' '+(tail||'')).trim(),name,cat:category(name),main:main?1:0,prem:null,term:'',code,amt:''};
@@ -99,7 +101,7 @@
       const m=line.match(/(?:商品名稱|險種名稱|主契約|主約)?\s*:?\s*((?:[\u3400-\u9fff]+人壽)?[\u3400-\u9fff\s\d()（）-]{3,65}?(?:保險附約|附加條款|批註條款|保險|壽險|附約|年金)(?:[（(][^）)]*[）)])?)(?=計[劃畫]|[^\u3400-\u9fff]|$)(.*)$/);
       if(m){const code=(line.slice(0,m.index).match(/\b([A-Z][A-Z0-9]{0,12}|\d{1,2}[A-Z][A-Z0-9]{0,12})\s*$/i)||[])[1]||'';add(m[1],m[2],/主約|主契約/.test(line),code.toUpperCase());}
     }
-    if(explicit)add(explicit,'',/(?:主契約|主約)\s*:?\s*\S/.test(t));
+    if(explicit)add(explicit,'',/(?:主契約|主約)\s*:?\s*\S/.test(t),'',true);
     if(draft.riders.length){const main=draft.riders.find(r=>r.main);draft.riders.forEach(r=>{r.main=r===main?1:0;});draft.name=main?.name||'';if(!main)draft.warnings.push('未確認主約，不將第一列自動指定為主約；請核對主附約。');}
     const total=compact.match(/(?:保費總額|合計保費|保費合計|年繳保費)(?:為)?(?:新[臺台]幣)?[:]?([\d,]+)(?:元)?/);
     if(total)draft.prem=amount(total[1]);

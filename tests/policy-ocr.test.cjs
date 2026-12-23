@@ -70,3 +70,11 @@ test('unchecked options and concatenated rider lists cannot become a single poli
  const d=OCR.parse('國華人壽\n☐ 測試重大疾病保險附約\n成長終身壽險附約得意儲蓄保險附約養老保險附約');
  assert.equal(d.riders.length,0);assert.match(d.warnings.join(''),/未勾選/);assert.match(d.warnings.join(''),/串接/);
 });
+
+test('insurer header and dividend boilerplate are not mistaken for a rider',()=>{
+ const raw='保險公司：南山人壽保險股份有限公司\n險種名稱\n南山人壽保險\n為不分紅保險契約，不參加紅利分配，並無紅利給付。\n股份有限公司';
+ const d=OCR.parse(raw);
+ assert.equal(d.insurer,'南山人壽');assert.equal(d.riders.length,0);assert.equal(d.name,'');
+ const product=OCR.parse('保險公司：南山人壽\n商品名稱：南山人壽終身醫療保險');
+ assert.equal(product.riders.length,1);assert.equal(product.riders[0].name,'南山人壽終身醫療保險');
+});
