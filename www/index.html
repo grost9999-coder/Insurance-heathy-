@@ -372,6 +372,7 @@ details[open]>summary{margin-bottom:12px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.prio li,.crow,.btn,.tabs button{transition:none}}
 </style>
+<link rel="stylesheet" href="platform.css">
 </head>
 <body>
 
@@ -578,6 +579,11 @@ details[open]>summary{margin-bottom:12px}
 <script src="product-catalog-manifest.js"></script>
 <script src="product-catalog.js"></script>
 <script src="build-info.js"></script>
+<script src="private-vault.js"></script>
+<script src="vault-ui.js"></script>
+<script src="platform-config.js"></script>
+<script src="platform-client.js"></script>
+<script src="platform-ui.js"></script>
 <script>
 'use strict';
 /* ================= constants ================= */
@@ -997,10 +1003,13 @@ function exampleClient(){
 }
 
 /* ================= storage ================= */
+const REQUIRE_PRIVATE_VAULT=true;
+let vaultController=null,platformUI=null;
 const Store={
   mode:'local', col:null, clients:[], timers:{},
   async init(onChange){
     this.onChange=onChange;
+    if(REQUIRE_PRIVATE_VAULT){if(!vaultController?.vault.key)throw Error("資料庫尚未解鎖");this.mode="vault";this.clients=vaultController.vault.records;return;}
     let db=null,user=null;
     try{ [db,user]=await Promise.all([use('db'),use('user')]); }catch(e){}
     if(db&&user){
@@ -1031,17 +1040,20 @@ const Store={
     const next=list.map(c=>{ const o=byId[c.id]; return (o&&(o.updated||0)>=(c.updated||0))?o:c; });
     this.clients=next;
   },
-  persistLocal(){try{localStorage.setItem(LS_KEY,JSON.stringify(this.clients));return true;}catch(e){this.ping('err');return false;}},
+  persistLocal(){if(REQUIRE_PRIVATE_VAULT)throw Error('不允許未加密儲存');try{localStorage.setItem(LS_KEY,JSON.stringify(this.clients));return true;}catch(e){this.ping('err');return false;}},
   save(c,now){
     c.updated=Date.now();
     if(!this.clients.includes(c)) this.clients.push(c);
+    if(this.mode==='vault')return this.persistVault();
     if(this.mode==='local'){const ok=this.persistLocal();this.ping(ok?'ok':'err');return ok;}
     clearTimeout(this.timers[c.id]);
     this.ping('wait');
     const run=()=>this.col.doc('c_'+c.id).set({json:JSON.stringify(c)}).then(()=>{this.ping('ok');return true;}).catch(()=>{this.ping('err');return false;});
     if(now)return run();else this.timers[c.id]=setTimeout(run,700);
   },
+  persistVault(){this.ping("wait");return vaultController.vault.save(this.clients).then(()=>{this.ping("ok");return true;}).catch(()=>{this.ping("err");return false;});},
   flush(c){
+    if(this.mode==="vault")return this.persistVault();
     if(this.mode==='db'){ clearTimeout(this.timers[c.id]); this.ping('wait'); this.col.doc('c_'+c.id).set({json:JSON.stringify(c)}).then(()=>this.ping('ok')).catch(()=>this.ping('err')); }
     else{const ok=this.persistLocal();this.ping(ok?'ok':'err');return ok;}
   },
@@ -1052,6 +1064,7 @@ const Store={
   },
   remove(c){
     this.clients=this.clients.filter(x=>x!==c);
+    if(this.mode==='vault')return this.persistVault();
     if(this.mode==='local'){ this.persistLocal(); return; }
     clearTimeout(this.timers[c.id]);
     this.col.doc('c_'+c.id).delete().catch(()=>{});
@@ -1283,60 +1296,60 @@ function polHTML(p){
   if(open){
     const opt=(v,cur,t)=>'<option value="'+v+'"'+(cur===v?' selected':'')+'>'+t+'</option>';
     const basics='<div class="addform">'+
-      '<label>保險公司<input type="text" data-id="'+p.id+'" data-pf="insurer" value="'+esc(p.insurer)+'"></label>'+
-      '<label>保單號碼<input type="text" data-id="'+p.id+'" data-pf="no" value="'+esc(p.no)+'"></label>'+
-      '<label>生效日（民國 年/月/日）<input type="text" data-id="'+p.id+'" data-pf="start" value="'+esc(p.start||'')+'" placeholder="102/01/15"></label>'+
-      '<label>繳別<select data-id="'+p.id+'" data-pf="freq">'+opt('',p.freq,'繳別待補')+Object.keys(MODE).reverse().map(k=>opt(k,p.freq,k)).join('')+'</select></label>'+
-      '<label>主約繳費年期<input type="number" inputmode="numeric" min="0" data-id="'+p.id+'" data-pf="payYears" value="'+(p.payYears||'')+'"></label>'+
-      '<label>繳費方式<input type="text" data-id="'+p.id+'" data-pf="pay" value="'+esc(p.pay||'')+'" placeholder="信用卡"></label></div>';
+      '<label>保險公司<input type="text" data-id="'+esc(p.id)+'" data-pf="insurer" value="'+esc(p.insurer)+'"></label>'+
+      '<label>保單號碼<input type="text" data-id="'+esc(p.id)+'" data-pf="no" value="'+esc(p.no)+'"></label>'+
+      '<label>生效日（民國 年/月/日）<input type="text" data-id="'+esc(p.id)+'" data-pf="start" value="'+esc(p.start||'')+'" placeholder="102/01/15"></label>'+
+      '<label>繳別<select data-id="'+esc(p.id)+'" data-pf="freq">'+opt('',p.freq,'繳別待補')+Object.keys(MODE).reverse().map(k=>opt(k,p.freq,k)).join('')+'</select></label>'+
+      '<label>主約繳費年期<input type="number" inputmode="numeric" min="0" data-id="'+esc(p.id)+'" data-pf="payYears" value="'+esc(p.payYears||'')+'"></label>'+
+      '<label>繳費方式<input type="text" data-id="'+esc(p.id)+'" data-pf="pay" value="'+esc(p.pay||'')+'" placeholder="信用卡"></label></div>';
     const rs=p.riders.map((r,j)=>
       '<div class="rcard"><div class="addform">'+
-      '<label>險種名稱<input type="text" data-id="'+p.id+'" data-j="'+j+'" data-rf="name" value="'+esc(r.name)+'"></label>'+
-      '<label>分類<select data-id="'+p.id+'" data-j="'+j+'" data-rf="cat">'+opt('med',r.cat,'醫療')+opt('acc',r.cat,'意外')+opt('life',r.cat,'壽險與儲蓄')+'</select></label>'+
-      '<label>每期保費（元）<input type="number" inputmode="numeric" min="0" data-id="'+p.id+'" data-j="'+j+'" data-rf="prem" value="'+(r.prem??'')+'"></label>'+
-      '<label>險種代碼<input type="text" data-id="'+p.id+'" data-j="'+j+'" data-rf="code" value="'+esc(r.code||'')+'"></label>'+
-      '<label>繳費年期<input type="text" data-id="'+p.id+'" data-j="'+j+'" data-rf="term" value="'+esc(r.term||'')+'" placeholder="20年"></label>'+
-      '<label>保額<input type="text" data-id="'+p.id+'" data-j="'+j+'" data-rf="amt" value="'+esc(r.amt||'')+'"></label></div>'+
-      '<div class="actions" style="margin-top:6px"><label class="row-inline"><input type="checkbox" data-id="'+p.id+'" data-j="'+j+'" data-rf="main"'+(r.main?' checked':'')+'>主約</label>'+
-      '<button class="btn danger" type="button" data-act="delr" data-id="'+p.id+'" data-j="'+j+'">刪除這個險種</button></div></div>').join('');
+      '<label>險種名稱<input type="text" data-id="'+esc(p.id)+'" data-j="'+j+'" data-rf="name" value="'+esc(r.name)+'"></label>'+
+      '<label>分類<select data-id="'+esc(p.id)+'" data-j="'+j+'" data-rf="cat">'+opt('med',r.cat,'醫療')+opt('acc',r.cat,'意外')+opt('life',r.cat,'壽險與儲蓄')+'</select></label>'+
+      '<label>每期保費（元）<input type="number" inputmode="numeric" min="0" data-id="'+esc(p.id)+'" data-j="'+j+'" data-rf="prem" value="'+esc(r.prem??'')+'"></label>'+
+      '<label>險種代碼<input type="text" data-id="'+esc(p.id)+'" data-j="'+j+'" data-rf="code" value="'+esc(r.code||'')+'"></label>'+
+      '<label>繳費年期<input type="text" data-id="'+esc(p.id)+'" data-j="'+j+'" data-rf="term" value="'+esc(r.term||'')+'" placeholder="20年"></label>'+
+      '<label>保額<input type="text" data-id="'+esc(p.id)+'" data-j="'+j+'" data-rf="amt" value="'+esc(r.amt||'')+'"></label></div>'+
+      '<div class="actions" style="margin-top:6px"><label class="row-inline"><input type="checkbox" data-id="'+esc(p.id)+'" data-j="'+j+'" data-rf="main"'+(r.main?' checked':'')+'>主約</label>'+
+      '<button class="btn danger" type="button" data-act="delr" data-id="'+esc(p.id)+'" data-j="'+j+'">刪除這個險種</button></div></div>').join('');
     const grid=FIELDS.map(f=>{
       const v=(p.cov&&p.cov[f.k])||[];
       const lo=v[0]!=null?v[0]:'', hi=v[1]!=null?v[1]:'';
       if(f.range){
         return '<div class="row"><span>'+f.n+'</span>'+
-          '<input type="number" inputmode="numeric" min="0" placeholder="最低" aria-label="'+f.n+' 最低" data-id="'+p.id+'" data-k="'+f.k+'" data-j="0" value="'+lo+'">'+
-          '<input type="number" inputmode="numeric" min="0" placeholder="最高" aria-label="'+f.n+' 最高" data-id="'+p.id+'" data-k="'+f.k+'" data-j="1" value="'+hi+'"></div>';
+          '<input type="number" inputmode="numeric" min="0" placeholder="最低" aria-label="'+f.n+' 最低" data-id="'+esc(p.id)+'" data-k="'+f.k+'" data-j="0" value="'+esc(lo)+'">'+
+          '<input type="number" inputmode="numeric" min="0" placeholder="最高" aria-label="'+f.n+' 最高" data-id="'+esc(p.id)+'" data-k="'+f.k+'" data-j="1" value="'+esc(hi)+'"></div>';
       }
       return '<div class="row one"><span>'+f.n+'</span>'+
-        '<input type="number" inputmode="numeric" min="0" placeholder="金額（元）" aria-label="'+f.n+'" data-id="'+p.id+'" data-k="'+f.k+'" data-j="0" value="'+lo+'"></div>';
+        '<input type="number" inputmode="numeric" min="0" placeholder="金額（元）" aria-label="'+f.n+'" data-id="'+esc(p.id)+'" data-k="'+f.k+'" data-j="0" value="'+esc(lo)+'"></div>';
     }).join('');
     const notesEd='<h3 style="font-size:14px;margin-top:16px">備註</h3>'+(p.notes||[]).map((n,j)=>
-      '<div class="nrow"><input type="text" data-id="'+p.id+'" data-j="'+j+'" data-nf="1" value="'+esc(n)+'" aria-label="備註 '+(j+1)+'"><button class="btn danger sm" type="button" data-act="deln" data-id="'+p.id+'" data-j="'+j+'">刪除</button></div>').join('')+
-      '<div class="actions" style="margin-top:6px"><button class="btn" type="button" data-act="addn" data-id="'+p.id+'">新增備註</button></div>';
+      '<div class="nrow"><input type="text" data-id="'+esc(p.id)+'" data-j="'+j+'" data-nf="1" value="'+esc(n)+'" aria-label="備註 '+(j+1)+'"><button class="btn danger sm" type="button" data-act="deln" data-id="'+esc(p.id)+'" data-j="'+j+'">刪除</button></div>').join('')+
+      '<div class="actions" style="margin-top:6px"><button class="btn" type="button" data-act="addn" data-id="'+esc(p.id)+'">新增備註</button></div>';
     const stepsEd='<h3 style="font-size:14px;margin-top:16px">逐年身故保障（選填）</h3><p class="note" style="margin:0 0 4px">填「從這一年起」的保額，單位元。沒有填就以固定保額計算。</p>'+
       ((p.steps&&p.steps.length)?'<div class="srow note" style="margin:0"><span>民國年</span><span>一般身故</span><span>意外身故</span><span></span></div>':'')+
       (p.steps||[]).map((t,j)=>'<div class="srow">'+
-        '<input type="number" inputmode="numeric" data-id="'+p.id+'" data-j="'+j+'" data-sf="0" value="'+t[0]+'" aria-label="年">'+
-        '<input type="number" inputmode="numeric" min="0" data-id="'+p.id+'" data-j="'+j+'" data-sf="1" value="'+t[1]+'" aria-label="一般身故">'+
-        '<input type="number" inputmode="numeric" min="0" data-id="'+p.id+'" data-j="'+j+'" data-sf="2" value="'+t[2]+'" aria-label="意外身故">'+
-        '<button class="btn danger sm" type="button" data-act="dels" data-id="'+p.id+'" data-j="'+j+'">刪除</button></div>').join('')+
-      '<div class="actions" style="margin-top:6px"><button class="btn" type="button" data-act="adds" data-id="'+p.id+'">新增一列</button></div>';
+        '<input type="number" inputmode="numeric" data-id="'+esc(p.id)+'" data-j="'+j+'" data-sf="0" value="'+esc(t[0])+'" aria-label="年">'+
+        '<input type="number" inputmode="numeric" min="0" data-id="'+esc(p.id)+'" data-j="'+j+'" data-sf="1" value="'+esc(t[1])+'" aria-label="一般身故">'+
+        '<input type="number" inputmode="numeric" min="0" data-id="'+esc(p.id)+'" data-j="'+j+'" data-sf="2" value="'+esc(t[2])+'" aria-label="意外身故">'+
+        '<button class="btn danger sm" type="button" data-act="dels" data-id="'+esc(p.id)+'" data-j="'+j+'">刪除</button></div>').join('')+
+      '<div class="actions" style="margin-top:6px"><button class="btn" type="button" data-act="adds" data-id="'+esc(p.id)+'">新增一列</button></div>';
     editor='<div class="edit"><h3 style="font-size:14px">基本資料</h3>'+basics+
       '<h3 style="font-size:14px;margin-top:16px">險種與保費</h3>'+rs+
-      '<div class="actions" style="margin-top:0"><button class="btn" type="button" data-act="addr" data-id="'+p.id+'">新增險種</button></div>'+
+      '<div class="actions" style="margin-top:0"><button class="btn" type="button" data-act="addr" data-id="'+esc(p.id)+'">新增險種</button></div>'+
       '<h3 style="font-size:14px;margin-top:16px">保障金額</h3><p class="note" style="margin:0 0 6px">留白代表沒有這項保障。有區間的項目填最低與最高，單位為元。</p>'+grid+notesEd+stepsEd+'</div>';
   }
-  return '<article class="card pol" data-id="'+p.id+'">'+
+  return '<article class="card pol" data-id="'+esc(p.id)+'">'+
     '<div class="pol-head"><div><h3>'+esc(p.insurer)+'</h3><p class="no num">'+esc(p.no)+'</p></div>'+
     '<div class="pol-prem"><b>'+nf(perPeriod(p))+'</b><span>元／'+(p.freq==='年繳'?'年':p.freq.replace('繳','')+'期')+'</span></div></div>'+
     '<p class="meta">'+esc(metaOf(p))+'</p>'+
     (open?'':'<ul class="riders">'+riders+'</ul>'+notes)+
-    (RO?'':'<div class="actions"><button class="btn'+(open?' primary':'')+'" data-act="edit" data-id="'+p.id+'" aria-expanded="'+open+'">'+(open?'完成編輯':'編輯這張保單')+'</button>'+
-    (open?'':'<button class="btn" data-act="dup" data-id="'+p.id+'">複製</button><button class="btn danger" data-act="del" data-id="'+p.id+'">刪除</button>')+'</div>')+
+    (RO?'':'<div class="actions"><button class="btn'+(open?' primary':'')+'" data-act="edit" data-id="'+esc(p.id)+'" aria-expanded="'+open+'">'+(open?'完成編輯':'編輯這張保單')+'</button>'+
+    (open?'':'<button class="btn" data-act="dup" data-id="'+esc(p.id)+'">複製</button><button class="btn danger" data-act="del" data-id="'+esc(p.id)+'">刪除</button>')+'</div>')+
     editor+'</article>';
 }
 function refreshPolHead(p){
-  const a=document.querySelector('article[data-id="'+p.id+'"]'); if(!a) return;
+  const a=Array.from(document.querySelectorAll('article[data-id]')).find(el=>el.dataset.id===p.id); if(!a) return;
   a.querySelector('h3').textContent=p.insurer;
   a.querySelector('.no').textContent=p.no;
   a.querySelector('.pol-prem b').textContent=nf(perPeriod(p));
@@ -1420,23 +1433,25 @@ function updateWs(){
 /* ================= home ================= */
 function renderHome(){
   const q=$('#q').value.trim().toLowerCase();
-  const rows=Store.clients.map(c=>({c,R:compute(c)})).filter(x=>!q||(x.c.name||'').toLowerCase().includes(q));
+  const visible=platformUI?platformUI.visible(Store.clients):Store.clients;
+  const rows=visible.map(c=>({c,R:compute(c)})).filter(x=>!q||(x.c.name||'').toLowerCase().includes(q));
   const s=$('#sort').value;
   rows.sort((a,b)=>s==='low'?a.R.score-b.R.score:s==='name'?(a.c.name||'').localeCompare(b.c.name||'','zh-Hant'):(b.c.updated||0)-(a.c.updated||0));
-  const all=Store.clients.map(c=>compute(c).score).filter(x=>x!==null);
+  const all=visible.map(c=>compute(c).score).filter(x=>x!==null);
   const avg=all.length?Math.round(all.reduce((t,x)=>t+x,0)/all.length):null;
   const low=all.filter(x=>x<60).length;
   $('#home-stats').innerHTML=
-    '<div class="stat"><span>客戶數</span><b>'+Store.clients.length+'</b></div>'+
+    '<div class="stat"><span>'+(platformUI?.mode()==='family'?'家庭成員':'客戶數')+'</span><b>'+visible.length+'</b></div>'+
     '<div class="stat"><span>平均分數</span><b>'+(avg==null?'—':avg)+'</b></div>'+
     '<div class="stat"><span>低於 60 分</span><b>'+low+'</b></div>';
   $('#clist').innerHTML=rows.length?rows.map(({c,R})=>
-    '<li class="cwrap"><button class="crow" type="button" data-id="'+c.id+'">'+
+    '<li class="cwrap"><button class="crow" type="button" data-id="'+esc(c.id)+'">'+
     '<b>'+esc(c.name||'未命名')+(c.example?'<span class="tag">範例</span>':'')+'</b>'+
     '<span class="score"><b style="color:var(--'+(R.score>=80?'good':R.score>=60?'accent':R.score>=40?'warn':'bad')+')">'+(R.score??'—')+'</b><span class="pill '+(R.score>=60?'good':R.score>=40?'warn':'bad')+'">'+verdictOf(R.score)+'</span></span>'+
-    '<span class="sub">'+c.policies.length+' 張保單 · 年繳 '+(R.premiumKnown?nf(totalAnnual(c))+' 元':'待確認')+' · 更新 '+ymd(c.updated||Date.now())+(c.note?' · '+esc(c.note):'')+'</span></button><button class="btn danger sm" type="button" data-del="'+c.id+'">刪除</button></li>').join('')
-    :'<li class="empty">'+(Store.clients.length?'沒有符合的客戶。':'還沒有客戶。在下方新增第一位，或加入範例客戶看看報告長什麼樣子。')+'</li>';
-  $('#where').textContent=Store.mode==='db'?'資料存在你的帳號，只有你看得到':'資料存在這個裝置上，請定期匯出備份';
+    '<span class="sub">'+c.policies.length+' 張保單 · 年繳 '+(R.premiumKnown?nf(totalAnnual(c))+' 元':'待確認')+' · 更新 '+ymd(c.updated||Date.now())+(c.note?' · '+esc(c.note):'')+'</span></button><button class="btn danger sm" type="button" data-del="'+esc(c.id)+'">刪除</button></li>').join('')
+    :'<li class="empty">'+(platformUI?(q?'沒有符合的姓名。':'此分類尚無健檢資料。可在下方新增，或切換上方分類查看原有紀錄。'):(Store.clients.length?'沒有符合的客戶。':'還沒有客戶。在下方新增第一位，或加入範例客戶看看報告長什麼樣子。'))+'</li>';
+  platformUI?.refreshQuota(Store.clients.length);
+  $('#where').textContent=Store.mode==='vault'?'已加密儲存在此裝置；請保留加密備份':Store.mode==='db'?'資料存在你的帳號，只有你看得到':'資料存在這個裝置上，請定期匯出備份';
 }
 
 /* ================= navigation ================= */
@@ -1486,13 +1501,16 @@ function arm(btn,label,fn){
 }
 
 /* ---- client CRUD ---- */
-function newClient(name){ return {id:rid(),name,updated:Date.now(),assume:{income:null,debt:null,years:null,room:null,living:null},assumptionsConfirmed:false,policies:[]}; }
+function newClient(name){ return {id:rid(),name,workspace:platformUI?.mode()||'advisor',updated:Date.now(),assume:{income:null,debt:null,years:null,room:null,living:null},assumptionsConfirmed:false,policies:[]}; }
 $('#newc').addEventListener('submit',e=>{
   e.preventDefault();
   const n=$('#newc-name').value.trim(); if(!n) return;
-  const c=newClient(n); Store.save(c,true); $('#newc').reset(); openClient(c,false);
+  if(platformUI&&!platformUI.canCreate(Store.clients.length))return;
+  const c=newClient(n);
+  if(REQUIRE_PRIVATE_VAULT){const button=$('#newc button[type=submit]');button.disabled=true;Store.save(c,true).then(ok=>{if(ok){$('#newc').reset();openClient(c,false);}else{Store.clients=Store.clients.filter(x=>x!==c);$('#bk-st').textContent='新增未完成：儲存失敗，請檢查裝置空間。';}}).finally(()=>button.disabled=false);return;}
+  Store.save(c,true); $('#newc').reset(); openClient(c,false);
 });
-$('#ex-add').addEventListener('click',()=>{ const c=exampleClient(); Store.save(c,true); renderHome(); });
+$('#ex-add').addEventListener('click',()=>{ if(platformUI&&!platformUI.canCreate(Store.clients.length))return;const c=exampleClient();c.workspace=platformUI?.mode()||'advisor'; Store.save(c,true); renderHome(); });
 $('#nm').addEventListener('input',e=>{ if(!CL||RO) return; CL.name=e.target.value; Store.save(CL); });
 [['income','#a-income'],['debt','#a-debt'],['years','#a-years'],['room','#a-room'],['living','#a-living']].forEach(([k,sel])=>{
   $(sel).addEventListener('input',e=>{ if(!CL) return; CL.assumptionsConfirmed=false;CL.assume[k]=e.target.value===''?null:Math.max(0,Number(e.target.value)||0); if(!RO) Store.save(CL); updateWs(); });
@@ -1726,8 +1744,8 @@ function renderOcrDraft(){
   $('#ocr-cat').value=ocrDraft.riders[0]?.cat||'med';$('#ocr-text').value=ocrDraft.raw||'';
   $('#ocr-warnings').textContent=[...ocrDraft.warnings,...ocrDraft.notes].join(' ');
   const catOpts=[['med','醫療'],['acc','意外'],['life','壽險與儲蓄']];
-  $('#ocr-riders').innerHTML=ocrDraft.riders.map(r=>'<div class="ocr-rider-row">'+(r.sourceRow?'<details><summary>核對原表文字</summary><p>'+esc(r.sourceRow)+'</p></details>':'')+'<label class="field">險種名稱<input data-ocr-rider-name value="'+esc(r.name)+'"></label><label class="field">分類<select data-ocr-rider-cat>'+catOpts.map(([k,n])=>'<option value="'+k+'"'+(r.cat===k?' selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="ocr-main"><input type="radio" name="ocr-main-rider" data-ocr-rider-main'+(r.main?' checked':'')+'>主約</label><label class="field">表列保額／計劃<input data-ocr-rider-amt value="'+esc(r.amt||'')+'"></label><label class="field">每期保費（元）<input type="number" min="0" data-ocr-rider-prem value="'+(r.prem??'')+'"></label><label class="field">繳費年期<input data-ocr-rider-term value="'+esc(r.term||'')+'"></label></div>').join('')||'<p class="note">此文件沒有辨識出險種。批註書匯入時只附加紀錄。</p>';
-  $('#ocr-covs').innerHTML=FIELDS.map(f=>'<label class="field" style="margin-top:8px">'+esc(f.n)+'（元）<input type="number" min="0" inputmode="decimal" data-ocr-cov="'+f.k+'" data-bound="0" value="'+(ocrDraft.cov[f.k]?.[0]??'')+'">'+(f.range?'<span>上限（有區間才填）</span><input type="number" min="0" inputmode="decimal" data-ocr-cov="'+f.k+'" data-bound="1" value="'+(ocrDraft.cov[f.k]?.[1]??'')+'">':'')+'</label>').join('');
+  $('#ocr-riders').innerHTML=ocrDraft.riders.map(r=>'<div class="ocr-rider-row">'+(r.sourceRow?'<details><summary>核對原表文字</summary><p>'+esc(r.sourceRow)+'</p></details>':'')+'<label class="field">險種名稱<input data-ocr-rider-name value="'+esc(r.name)+'"></label><label class="field">分類<select data-ocr-rider-cat>'+catOpts.map(([k,n])=>'<option value="'+k+'"'+(r.cat===k?' selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="ocr-main"><input type="radio" name="ocr-main-rider" data-ocr-rider-main'+(r.main?' checked':'')+'>主約</label><label class="field">表列保額／計劃<input data-ocr-rider-amt value="'+esc(r.amt||'')+'"></label><label class="field">每期保費（元）<input type="number" min="0" data-ocr-rider-prem value="'+esc(r.prem??'')+'"></label><label class="field">繳費年期<input data-ocr-rider-term value="'+esc(r.term||'')+'"></label></div>').join('')||'<p class="note">此文件沒有辨識出險種。批註書匯入時只附加紀錄。</p>';
+  $('#ocr-covs').innerHTML=FIELDS.map(f=>'<label class="field" style="margin-top:8px">'+esc(f.n)+'（元）<input type="number" min="0" inputmode="decimal" data-ocr-cov="'+f.k+'" data-bound="0" value="'+esc(ocrDraft.cov[f.k]?.[0]??'')+'">'+(f.range?'<span>上限（有區間才填）</span><input type="number" min="0" inputmode="decimal" data-ocr-cov="'+f.k+'" data-bound="1" value="'+esc(ocrDraft.cov[f.k]?.[1]??'')+'">':'')+'</label>').join('');
   $('#ocr-import-result').textContent='';$('#ocr-save-incomplete').checked=false;
   $('#ocr-preview').hidden=false;
   if(window.PolicyCatalog)matchOcrProducts();
@@ -1917,26 +1935,34 @@ async function saveFile(name,data){
 }
 $('#bk-out').addEventListener('click',async()=>{
   const st=$('#bk-st'); st.className='status';
-  try{ await saveFile('保單健檢備份-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({v:2,clients:Store.clients})); st.textContent='已匯出備份。檔案含客戶個資，請妥善保管。'; }
+  try{ if(REQUIRE_PRIVATE_VAULT){await saveFile('保單健檢加密備份-'+new Date().toISOString().slice(0,10)+'.json',await vaultController.vault.export());st.textContent='已匯出加密備份，請另外保留資料庫密碼。';return;}await saveFile('保單健檢備份-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({v:2,clients:Store.clients})); st.textContent='已匯出備份。檔案含客戶個資，請妥善保管。'; }
   catch(e){ st.className='status err'; st.textContent='無法儲存檔案。'; }
 });
 $('#bk-in').addEventListener('change',async e=>{
   const f=e.target.files[0]; if(!f) return;
   const st=$('#bk-st'); st.className='status';
   try{
-    const o=JSON.parse(await f.text());
-    const list=Array.isArray(o)?o:o.clients;
+    const raw=await f.text();const o=JSON.parse(raw);
+    const list=o.kind==='policy-private-vault'?await PolicyPrivateVault.Vault.readBackup(raw,await platformUI.backupPassword()):Array.isArray(o)?o:o.clients;
+    if(REQUIRE_PRIVATE_VAULT&&o.kind!=='policy-private-vault'&&!confirm('這是未加密的舊備份，是否匯入後加密保存在此裝置？'))return;
+    if(platformUI&&new Set([...Store.clients,...(Array.isArray(list)?list:[])].map(c=>c?.id)).size>5)throw Error('每個帳號最多 5 份；原有資料未變更');
     if(!Array.isArray(list)) throw new Error('bad');
+    if(REQUIRE_PRIVATE_VAULT){
+      const byId=new Map(Store.clients.map(c=>[c.id,c]));let count=0;
+      for(const c of list){if(!c||!c.id||!Array.isArray(c.policies)||!c.assume)throw Error('資料格式不正確');const existing=byId.get(c.id);if(!existing||(existing.updated||0)<(c.updated||0)){byId.set(c.id,c);count++;}}
+      const next=[...byId.values()];await vaultController.vault.save(next);Store.clients=next;
+      st.textContent='已加密匯入 '+count+' 份健檢。';renderHome();return;
+    }
     let n=0;
-    list.forEach(c=>{
-      if(!c||!c.id||!Array.isArray(c.policies)||!c.assume) return;
+    for(const c of list){
+      if(!c||!c.id||!Array.isArray(c.policies)||!c.assume) continue;
       const ex=Store.clients.find(x=>x.id===c.id);
-      if(ex&&(ex.updated||0)>=(c.updated||0)) return;
+      if(ex&&(ex.updated||0)>=(c.updated||0)) continue;
       if(ex) Store.clients=Store.clients.filter(x=>x!==ex);
-      Store.save(Object.assign(c,{updated:c.updated||Date.now()}),true); n++;
-    });
+      if(await Store.save(Object.assign(c,{updated:c.updated||Date.now()}),true)===false)throw Error('儲存失敗'); n++;
+    }
     st.textContent='已匯入 '+n+' 位客戶。'; renderHome();
-  }catch(err){ st.className='status err'; st.textContent='備份檔格式不正確。'; }
+  }catch(err){ st.className='status err'; st.textContent=err.message==='每個帳號最多 5 份；原有資料未變更'?err.message:'匯入未完成，請檢查密碼、備份格式與儲存空間。'; }
   e.target.value='';
 });
 
@@ -2020,10 +2046,15 @@ $('#lk-go').addEventListener('click',async()=>{
 });
 
 $('#go-view').addEventListener('click',()=>{ location.hash='#view'; });
-$('#lk-home').addEventListener('click',()=>{ history.replaceState(null,'',location.pathname+location.search); showSection('v-home'); renderHome(); });
+$('#lk-home').addEventListener('click',()=>{ history.replaceState(null,'',location.pathname+location.search); boot(); });
 /* ================= boot ================= */
 async function boot(){
   if(location.hash==='#view'){ showSection('v-lock'); return; }
+  if(REQUIRE_PRIVATE_VAULT&&!vaultController){
+    showSection('v-lock');$('#v-lock').hidden=true;
+    if(!window.PolicyVaultUI||!window.PolicyPrivateVault||!window.PolicyPlatformUI){$('#where').textContent='私人資料庫元件未載入，請重新開啟；已停止讀取保單。';$('#v-home').hidden=false;$('#newc').hidden=true;return;}
+    await PolicyVaultUI.open({onUnlock:async controller=>{vaultController=controller;await boot();},onLock:async()=>{platformUI?.destroy();Store.clients=[];CL=null;clearRef();document.body.replaceChildren();location.reload();}});return;
+  }
   showSection('v-home');
   $('#where').textContent='載入中…';
   await Store.init(()=>{
@@ -2033,9 +2064,10 @@ async function boot(){
       if(fresh&&fresh!==CL&&(fresh.updated||0)>(CL.updated||0)){ CL=fresh; renderPolicies(CL); updateWs(); }
     }
   });
+  if(REQUIRE_PRIVATE_VAULT&&!platformUI)platformUI=PolicyPlatformUI.mount({vault:vaultController,getClients:()=>Store.clients,render:renderHome,closeClient:goHome});
   renderHome();
 }
-window.addEventListener('hashchange',()=>{ if(location.hash==='#view'&&!RO){ CL=null; showSection('v-lock'); } else if(location.hash!=='#view'&&$('#v-lock').hidden===false){ goHome(); } });
+window.addEventListener('hashchange',()=>{ if(location.hash==='#view'&&!RO){ CL=null; showSection('v-lock'); } else if(location.hash!=='#view'&&$('#v-lock').hidden===false){ boot(); } });
 const termsUi=window.PolicyTermsUI?.create({getClient:()=>CL&&!RO?CL:null,save:c=>Store.save(c,true),updated:()=>{renderPolicies(CL);updateWs();},fields:FIELDS});
 boot();
 </script>

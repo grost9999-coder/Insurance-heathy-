@@ -7,7 +7,7 @@ workflows:
       app_store_connect: Codemagic-ClearPocket
     environment:
       xcode: latest
-      node: 20
+      node: 22
       cocoapods: default
       ios_signing:
         distribution_type: app_store

@@ -1,0 +1,313 @@
+const { test } = require("node:test"),
+  assert = require("node:assert/strict"),
+  fs = require("node:fs"),
+  { webcrypto } = require("node:crypto"),
+  { JSDOM } = require("jsdom");
+const source = fs.readFileSync("www/index.html", "utf8");
+const pause = () => new Promise((r) => setTimeout(r, 10));
+async function waitFor(check) {
+  for (let n = 0; n < 300; n++) {
+    if (check()) return;
+    await pause();
+  }
+  throw Error("UI timeout");
+}
+async function app(seed) {
+  const dom = new JSDOM(source.replace(/<script[\s\S]*?<\/script>/g, ""), {
+      url: "https://example.test/",
+      runScripts: "outside-only",
+    }),
+    w = dom.window;
+  w.TextEncoder = TextEncoder;
+  w.TextDecoder = TextDecoder;
+  Object.defineProperty(w, "crypto", { value: webcrypto });
+  w.scrollTo = () => {};
+  w.confirm = () => true;
+  w.URL.revokeObjectURL = () => {};
+  w.URL.createObjectURL = () => "blob:test";
+  w.HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  w.HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new w.Event("close"));
+    this.onclose?.();
+  };
+  if (seed)
+    w.localStorage.setItem("policy-checkup-clients-v2", JSON.stringify(seed));
+  for (const file of [
+    "private-vault.js",
+    "vault-ui.js",
+    "platform-config.js",
+    "platform-client.js",
+    "platform-ui.js",
+    "benefit-structure.js",
+    "policy-review.js",
+    "policy-ocr.js",
+    "insurance-guide.js",
+  ])
+    w.eval(fs.readFileSync("www/" + file, "utf8"));
+  w.eval(
+    source.match(/<script>([\s\S]*?)<\/script>/)[1] +
+      ";window.__platformTest={Store,getController:()=>vaultController};",
+  );
+  await pause();
+  const q = (s) => w.document.querySelector(s);
+  return { dom, w, q };
+}
+async function unlock(a) {
+  a.q("[data-password]").value = "Synthetic-test-passphrase-123";
+  a.q("[data-repeat]").value = "Synthetic-test-passphrase-123";
+  a.q("[data-migration]").checked = true;
+  a.q(".vault-screen form").dispatchEvent(
+    new a.w.Event("submit", { cancelable: true, bubbles: true }),
+  );
+  await waitFor(() => a.q(".platform-toolbar"));
+}
+test("real bootstrap requires vault, migrates old records, separates family/customer lists and enforces five-record limit", async () => {
+  const old = {
+    id: "synthetic-old",
+    name: "合成測試舊客戶",
+    assume: { income: null },
+    policies: [],
+  };
+  const a = await app([old]);
+  try {
+    assert.equal(a.q("#clist").textContent.includes(old.name), false);
+    assert.equal(a.q(".vault-screen").hidden, false);
+    await unlock(a);
+    assert.equal(a.w.localStorage.getItem("policy-checkup-clients-v2"), null);
+    assert.doesNotMatch(
+      a.w.localStorage.getItem("policy-private-vault-v1"),
+      /合成測試/,
+    );
+    assert.match(a.q("#clist").textContent, /合成測試舊客戶/);
+    const buttons = [...a.q(".platform-toolbar").querySelectorAll("button")];
+    buttons.find((b) => b.textContent === "我與家人的保障").click();
+    assert.doesNotMatch(a.q("#clist").textContent, /合成測試舊客戶/);
+    for (let i = 0; i < 4; i++) {
+      a.q("#newc-name").value = "合成測試家人" + i;
+      a.q("#newc").dispatchEvent(
+        new a.w.Event("submit", { cancelable: true, bubbles: true }),
+      );
+      await waitFor(() => !a.q("#v-ws").hidden);
+      a.q("#back").click();
+    }
+    assert.equal(a.w.__platformTest.Store.clients.length, 5);
+    a.q("#newc-name").value = "第六份不應建立";
+    a.q("#newc").dispatchEvent(
+      new a.w.Event("submit", { cancelable: true, bubbles: true }),
+    );
+    assert.equal(a.w.__platformTest.Store.clients.length, 5);
+    assert.match(a.q(".platform-note[role=status]").textContent, /上限/);
+    assert.equal(a.q("#clist").querySelectorAll(".crow").length, 4);
+    buttons.find((b) => b.textContent === "我的客戶資料庫").click();
+    assert.equal(a.q("#clist").querySelectorAll(".crow").length, 1);
+    await a.w.__platformTest.Store.persistVault();
+    assert.doesNotMatch(
+      a.w.localStorage.getItem("policy-private-vault-v1"),
+      /合成測試/,
+    );
+    buttons.find((b) => b.textContent.includes("問答")).click();
+    await pause();
+    assert.match(a.q("dialog[open]").textContent, /尚未啟用/);
+    assert.equal(a.q("dialog[open] input"), null);
+  } finally {
+    a.dom.window.close();
+  }
+});
+test("advisor mode requires customer consent; password change checks current password and does not expose plaintext", async () => {
+  const a = await app();
+  try {
+    await unlock(a);
+    [...a.q(".platform-toolbar").querySelectorAll("button")]
+      .find((b) => b.textContent === "我的客戶資料庫")
+      .click();
+    a.q("#newc-name").value = "合成測試客戶";
+    a.q("#newc").dispatchEvent(
+      new a.w.Event("submit", { cancelable: true, bubbles: true }),
+    );
+    assert.equal(a.w.__platformTest.Store.clients.length, 0);
+    assert.match(a.q(".platform-note[role=status]").textContent, /同意/);
+    a.q("#newc input[type=checkbox]").checked = true;
+    a.q("#newc").dispatchEvent(
+      new a.w.Event("submit", { cancelable: true, bubbles: true }),
+    );
+    await waitFor(() => !a.q("#v-ws").hidden);
+    await a.w.__platformTest.Store.persistVault();
+    assert.equal(a.w.__platformTest.Store.clients.length, 1);
+    a.q("#back").click();
+    [...a.q(".platform-toolbar").querySelectorAll("button")]
+      .find((b) => b.textContent === "變更資料庫密碼")
+      .click();
+    await pause();
+    const d = a.q("dialog[open]"),
+      f = d.querySelector("form");
+    f.elements.current.value = "wrong-test-passphrase";
+    f.elements.next.value = "New-synthetic-passphrase-456";
+    f.elements.repeat.value = "New-synthetic-passphrase-456";
+    f.dispatchEvent(
+      new a.w.Event("submit", { cancelable: true, bubbles: true }),
+    );
+    await waitFor(() =>
+      d.querySelector("[role=status]").textContent.includes("失敗"),
+    );
+    f.elements.current.value = "Synthetic-test-passphrase-123";
+    f.dispatchEvent(
+      new a.w.Event("submit", { cancelable: true, bubbles: true }),
+    );
+    await waitFor(() => !a.q("dialog[open]"));
+    const raw = await a.w.__platformTest.getController().vault.export();
+    const records = await a.w.PolicyPrivateVault.Vault.readBackup(
+      raw,
+      "New-synthetic-passphrase-456",
+    );
+    assert.equal(records[0].name, "合成測試客戶");
+    assert.equal(a.w.localStorage.getItem("policy-checkup-clients-v2"), null);
+  } finally {
+    a.dom.window.close();
+  }
+});
+test("production bootstrap fails closed when vault component is unavailable", async () => {
+  const dom = new JSDOM(source.replace(/<script[\s\S]*?<\/script>/g, ""), {
+      url: "https://example.test",
+      runScripts: "outside-only",
+    }),
+    w = dom.window;
+  try {
+    w.TextEncoder = TextEncoder;
+    w.TextDecoder = TextDecoder;
+    w.eval(fs.readFileSync("www/insurance-guide.js", "utf8"));
+    w.eval(fs.readFileSync("www/policy-ocr.js", "utf8"));
+    w.eval(source.match(/<script>([\s\S]*?)<\/script>/)[1]);
+    await pause();
+    assert.match(w.document.querySelector("#where").textContent, /停止讀取/);
+    assert.equal(w.document.querySelector("#newc").hidden, true);
+    assert.equal(w.localStorage.getItem("policy-checkup-clients-v2"), null);
+  } finally {
+    w.close();
+  }
+});
+test("a published answer shows the available advisor region and lets only the user initiate a private conversation", async () => {
+  const a = await app();
+  try {
+    await unlock(a);
+    const calls = [];
+    a.w.PolicyPlatformConfig = { enabled: true };
+    a.w.PolicyPlatform.Platform = class {
+      constructor() {
+        this.user = { id: "viewer", email: "synthetic@example.test" };
+      }
+      uid() {
+        return this.user.id;
+      }
+      async entitlement() {
+        return { staff: false, paid: false };
+      }
+      async questions() {
+        return [
+          {
+            id: "q1",
+            title: "合成保險問題",
+            body: "<img src=x onerror=alert(1)>",
+            status: "published",
+            author_id: "other",
+          },
+        ];
+      }
+      async answers() {
+        return [
+          {
+            id: "a1",
+            author_id: "advisor",
+            body: "合成回覆，需要核對契約條文。",
+            status: "published",
+          },
+        ];
+      }
+      async advisor() {
+        return {
+          user_id: "advisor",
+          display_name: "合成測試顧問",
+          region: "嘉義市",
+        };
+      }
+      async startThread(id) {
+        calls.push(["start", id]);
+        return { id: "thread1" };
+      }
+      async messages() {
+        return [];
+      }
+      async send(id, body) {
+        calls.push(["send", id, body]);
+        return {};
+      }
+      async signOut() {}
+    };
+    [...a.q(".platform-toolbar").querySelectorAll("button")]
+      .find((b) => b.textContent.includes("問答"))
+      .click();
+    await waitFor(() => a.q("dialog[open] .platform-record"));
+    const dialog = a.q("dialog[open]");
+    assert.equal(dialog.querySelector("img"), null);
+    assert.match(dialog.textContent, /<img src=x/);
+    assert.equal(calls.length, 0);
+    [...dialog.querySelectorAll("button")]
+      .find((b) => b.textContent === "查看回覆")
+      .click();
+    await waitFor(() => dialog.textContent.includes("合成測試顧問 · 嘉義市"));
+    [...dialog.querySelectorAll("button")]
+      .find((b) => b.textContent === "私訊這位回覆業務")
+      .click();
+    await waitFor(() => dialog.textContent.includes("私人諮詢"));
+    assert.deepEqual(calls, [["start", "advisor"]]);
+    assert.match(dialog.textContent, /並非端對端加密/);
+    const input = dialog.querySelector("textarea");
+    input.value = "希望了解住院保障的一般申請流程。";
+    input.form.dispatchEvent(
+      new a.w.Event("submit", { cancelable: true, bubbles: true }),
+    );
+    await waitFor(() => calls.length === 2);
+    assert.equal(calls[1][1], "thread1");
+    assert.equal(calls[1][2], "希望了解住院保障的一般申請流程。");
+    assert.equal(dialog.querySelector("input[type=file]"), null);
+  } finally {
+    a.dom.window.close();
+  }
+});
+
+test("automatic region lookup processes coordinates locally and requests only the bundled boundary artifact", async () => {
+  const a = await app();
+  try {
+    const calls = [];
+    a.w.fetch = async (url) => {
+      calls.push(String(url));
+      return {
+        ok: true,
+        json: async () =>
+          JSON.parse(fs.readFileSync("www/county-boundaries.geojson", "utf8")),
+      };
+    };
+    a.w.navigator.geolocation = {
+      getCurrentPosition: (resolve) =>
+        resolve({ coords: { latitude: 23.48, longitude: 120.4491 } }),
+    };
+    assert.equal(
+      await a.w.PolicyPlatform.Platform.prototype.locateRegion.call({}),
+      "嘉義市",
+    );
+    assert.deepEqual(calls, ["https://example.test/county-boundaries.geojson"]);
+    assert.equal(a.w.localStorage.getItem("policy-region"), null);
+    a.w.navigator.geolocation = {
+      getCurrentPosition: (_resolve, reject) =>
+        reject(Error("permission denied")),
+    };
+    await assert.rejects(
+      () => a.w.PolicyPlatform.Platform.prototype.locateRegion.call({}),
+      /permission denied/,
+    );
+  } finally {
+    a.dom.window.close();
+  }
+});

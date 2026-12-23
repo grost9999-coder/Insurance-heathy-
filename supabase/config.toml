@@ -1,0 +1,4 @@
+[functions.delete-account]
+# The function verifies the bearer JWT with Auth.getUser and recent sign-in.
+# This supports Supabase publishable keys without relying on the legacy JWT gateway.
+verify_jwt = false

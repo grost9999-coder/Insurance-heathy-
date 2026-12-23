@@ -1,5 +1,6 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const {JSDOM}=require('jsdom');const {cover,endorsement}=require('./fixtures.cjs');
-const source=fs.readFileSync('www/index.html','utf8');
+// Existing OCR behavior is tested without the separate device-vault gate.
+const source=fs.readFileSync('www/index.html','utf8').replace('const REQUIRE_PRIVATE_VAULT=true;','const REQUIRE_PRIVATE_VAULT=false;');
 const tick=()=>new Promise(r=>setTimeout(r,5));
 async function app(texts,{native=true,catalog=false,terms=false,seed=null}={}){
  const dom=new JSDOM(source.replace(/<script[\s\S]*?<\/script>/g,''),{url:'https://example.test/',runScripts:'outside-only'});const w=dom.window;w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.scrollTo=()=>{};w.URL.createObjectURL=()=> 'blob:test';w.URL.revokeObjectURL=()=>{};w.confirm=()=>true;

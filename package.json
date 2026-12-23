@@ -6,14 +6,21 @@
     "@capacitor/cli": "^6.0.0",
     "@capacitor/core": "^6.0.0",
     "@capacitor/ios": "^6.0.0",
+    "@supabase/supabase-js": "2.121.0",
     "pdfjs-dist": "4.10.38",
     "policy-vision": "file:plugins/policy-vision"
   },
   "scripts": {
     "test": "node --test tests/*.test.cjs",
-    "postinstall": "node scripts/copy-pdf-runtime.cjs"
+    "postinstall": "node scripts/copy-pdf-runtime.cjs && node scripts/build-platform.cjs",
+    "build:platform": "node scripts/build-platform.cjs"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "esbuild": "0.28.2",
     "jsdom": "^26.1.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

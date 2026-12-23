@@ -1,0 +1,12 @@
+{
+  "source": "內政部國土測繪中心",
+  "dataset": "https://data.gov.tw/dataset/7442",
+  "version": "COUNTY_MOI_1140318",
+  "crs": "EPSG:3824 (TWD97 longitude,latitude)",
+  "license": "政府資料開放授權條款－第1版",
+  "download": "https://www.tgos.tw/tgos/VirtualDir/Product/85bc9c19-a076-4d83-8955-eeecf2ebdae8/COUNTY_MOI_1140318_.zip",
+  "sourceZipSha256": "f4589a7c65bbb905e40b1eaee332df71f4000a366f2a6f2221a64f64ef314d61",
+  "geojsonSha256": "85bda359875a972a2d61fc358c4361ef9e656c15ea7218162f958904ffe2b46c",
+  "conversion": "Shapely 2.1.2 topology-preserving simplify tolerance 0.00005 degrees; 7 decimal places",
+  "use": "縣市建議填入，需本人核對；非測量、法律界址或精確地址判定。"
+}
