@@ -51,7 +51,7 @@
     // A number below the header is common in photographed endorsements.
     const fallback=[...new Set((t.match(/\b[A-Z]\d{8,12}\b/gi)||[]))];
     const no=noMatch?noMatch[1]:(fallback.length===1?fallback[0]:'');
-    const company=(compact.match(/(?:南山|國泰|富邦|新光|凱基|中國|保誠|遠雄|台灣|全球|三商美邦|安聯|台新|元大|安達|宏泰|第一金|合庫|合作金庫|友邦|法國巴黎)人壽/)||[])[0]||'';
+    const company=(compact.match(/(?:國華|國寶|幸福|朝陽|安泰|南山|國泰|富邦|新光|凱基|中國|保誠|遠雄|台灣|全球|三商美邦|安聯|台新|元大|安達|宏泰|第一金|合庫|合作金庫|友邦|法國巴黎)人壽/)||[])[0]||'';
     const field=label=>{const re=new RegExp('(?:'+label+')\\s*:?\\s*([^\\n]{1,70})');return(t.match(re)||[])[1]||'';};
     const person=label=>{const value=field(label+'(?:姓名)?').replace(/^姓名\s*:?\s*/, '').split(/\s|契約|民國|性別|被保險人|要保人/)[0];return /^[\u3400-\u9fff]{2,5}$/.test(value)&&!/(?:保險|要保|契約|保單)/.test(value)?value:'';};
     const draft={type:endorsement?'endorsement':'policy',insurer:company,no,name:'',prem:null,freq:/月繳|每(?:1|一|壹)個月/.test(compact)?'月繳':/季繳|每(?:3|三|參)個月/.test(compact)?'季繳':/半年繳|每(?:6|六|陸)個月/.test(compact)?'半年繳':/年繳|每(?:12|十二|拾貳)個月/.test(compact)?'年繳':'',start:'',insured:person('被保險人'),holder:person('要保人'),riders:[],cov:{},notes:[],warnings:[]};
@@ -69,16 +69,18 @@
     const reject=/本契約|本保險契約|當期|保費請|應於|收據|不分紅|分配|注意|本附約|股份|繳費/;
     const add=(name,tail,main,code='')=>{
       name=name.replace(/\s/g,'').replace(/^[主附][:約]*/,'');
+      if((name.match(/附約/g)||[]).length>1){draft.warnings.push('同一列疑似串接多個附約名稱，已停止建立該險種；請依原圖分列後重試。');return;}
       if(name.length<5||name.length>65||reject.test(name)||!/保險|壽險|附約|年金|附加條款|批註條款/.test(name))return;
       const previous=draft.riders.find(r=>key(r.name)===key(name));
       const values=rowValues(tail,layout);
       const r={sourceRow:(name+' '+(tail||'')).trim(),name,cat:category(name),main:main?1:0,prem:null,term:'',code,amt:''};
       r.amt=values.amt;r.amountMeta=amountCell(r.amt);r.prem=values.prem;r.term=values.term;
       if(values.ambiguous)draft.warnings.push('險種「'+name+'」的表格欄位順序或數字不完整，保額與保費保留待核對，請對照原圖。');
-      if(previous){for(const f of ['prem','amt','term','code'])if((previous[f]===null||previous[f]==='')&&r[f]!=null)previous[f]=r[f];}else draft.riders.push(r);
+      if(previous){if(main)previous.main=1;for(const f of ['prem','amt','term','code'])if((previous[f]===null||previous[f]==='')&&r[f]!=null)previous[f]=r[f];}else draft.riders.push(r);
     };
     for(let i=0;i<lines.length;i++){
       let line=lines[i];
+      if(/^[□☐]\s*/.test(line)){draft.warnings.push('已略過未勾選的印刷選項；是否投保仍須核對原件。');continue;}
       const header=columns(line);
       if(header){layout=header;continue;}
       // Header cells can wrap onto separate OCR lines; never read a product row as a header.
@@ -97,8 +99,8 @@
       const m=line.match(/(?:商品名稱|險種名稱|主契約|主約)?\s*:?\s*((?:[\u3400-\u9fff]+人壽)?[\u3400-\u9fff\s\d()（）-]{3,65}?(?:保險附約|附加條款|批註條款|保險|壽險|附約|年金)(?:[（(][^）)]*[）)])?)(?=計[劃畫]|[^\u3400-\u9fff]|$)(.*)$/);
       if(m){const code=(line.slice(0,m.index).match(/\b([A-Z][A-Z0-9]{0,12}|\d{1,2}[A-Z][A-Z0-9]{0,12})\s*$/i)||[])[1]||'';add(m[1],m[2],/主約|主契約/.test(line),code.toUpperCase());}
     }
-    if(explicit)add(explicit,'',true);
-    if(draft.riders.length){if(!draft.riders.some(r=>r.main))draft.riders[0].main=1;draft.riders.forEach(r=>{r.main=r===draft.riders.find(x=>x.main)?1:0;});draft.name=draft.riders.find(r=>r.main).name;}
+    if(explicit)add(explicit,'',/(?:主契約|主約)\s*:?\s*\S/.test(t));
+    if(draft.riders.length){const main=draft.riders.find(r=>r.main);draft.riders.forEach(r=>{r.main=r===main?1:0;});draft.name=main?.name||'';if(!main)draft.warnings.push('未確認主約，不將第一列自動指定為主約；請核對主附約。');}
     const total=compact.match(/(?:保費總額|合計保費|保費合計|年繳保費)(?:為)?(?:新[臺台]幣)?[:]?([\d,]+)(?:元)?/);
     if(total)draft.prem=amount(total[1]);
     if(draft.prem!==null){for(const r of draft.riders)if(r.prem!==null&&r.prem>draft.prem){

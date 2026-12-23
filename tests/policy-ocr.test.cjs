@@ -62,3 +62,11 @@ test('unread payment frequency stays unknown and Chinese twelve-month labels ide
  assert.equal(OCR.parse('測試醫療保險 1000 200').freq,'');assert.match(OCR.parse('測試醫療保險 1000 200').warnings.join(''),/未讀到繳別/);
  assert.equal(OCR.parse(cover).freq,'年繳');assert.equal(OCR.parse('每陸個月\n測試醫療保險 1000 200').freq,'半年繳');assert.equal(OCR.parse('月繳\n測試醫療保險 1000 200').freq,'月繳');
 });
+test('old insurer and unknown main contract do not force the first printed rider to main',()=>{
+ const d=OCR.parse('國華人壽保險股份有限公司\n國華人壽住院醫療保險附約 1000 2000 20');
+ assert.equal(d.insurer,'國華人壽');assert.equal(d.riders.length,1);assert.equal(d.riders[0].main,0);assert.equal(d.name,'');assert.match(d.warnings.join(''),/未確認主約/);
+});
+test('unchecked options and concatenated rider lists cannot become a single policy product',()=>{
+ const d=OCR.parse('國華人壽\n☐ 測試重大疾病保險附約\n成長終身壽險附約得意儲蓄保險附約養老保險附約');
+ assert.equal(d.riders.length,0);assert.match(d.warnings.join(''),/未勾選/);assert.match(d.warnings.join(''),/串接/);
+});

@@ -5,7 +5,11 @@ const norm=s=>String(s||'').normalize('NFKC').toUpperCase().replace(/[\s\p{P}\p{
 const insurer=s=>norm(s).replace(/保險股份有限公司|股份有限公司|保險公司|有限公司/g,'').replace(/^中國人壽$/,'凱基人壽');
 const grams=s=>new Set(Array.from({length:Math.max(0,s.length-1)},(_,i)=>s.slice(i,i+2)));
 let pending;const indexes=new WeakMap();
-function index(data){return data.products.map(a=>{const p=Object.fromEntries(data.fields.map((k,i)=>[k,a[i]]));return {...p,_name:norm(p.name),_company:insurer(p.company),_code:norm(p.code)};});}
+function registryId(url){return (String(url||'').match(/[?&]productId=([A-Za-z0-9-]+)/i)||[])[1]||'';}
+function index(data){
+ const refs=new Map();for(const r of Object.values(data.references||{})){if(!refs.has(r.registryId))refs.set(r.registryId,[]);refs.get(r.registryId).push(r);}
+ return data.products.map(a=>{const p=Object.fromEntries(data.fields.map((k,i)=>[k,a[i]])),registry=registryId(p.detailUrl);return {...p,registryId:registry,references:refs.get(registry)||[],_registry:norm(registry),_name:norm(p.name),_company:insurer(p.company),_code:norm(p.code)};});
+}
 function companyMatches(name,query){const c=insurer(query),n=insurer(name);return !c||n===c||(c.length>=2&&n.startsWith(c));}
 function companies(data,query=''){const q=norm(query);return [...new Set(data.products.map(p=>p[data.fields.indexOf('company')]))].filter(n=>!q||norm(n).includes(q)||companyMatches(n,query)).sort((a,b)=>a.localeCompare(b));}
 function search(data,{query='',company='',limit=12,offset=0,browse=false}={}){
@@ -14,6 +18,7 @@ function search(data,{query='',company='',limit=12,offset=0,browse=false}={}){
  const matches=items.filter(p=>companyMatches(p.company,company)).map(p=>{
  let score=0,reason='';
  if(!q&&browse){score=1;reason='公司商品清單';}
+ else if(p._registry&&p._registry===q){score=100;reason='保發中心登錄編號相符（非保單險種代號）';}
  else if(p._code&&p._code===q){score=100;reason='代號相符';}
  else if(q.length>=2&&p._code.startsWith(q)){score=95;reason='代號前綴相符';}
  else if(p._name===q){score=100;reason='名稱相符';}
@@ -26,11 +31,12 @@ function search(data,{query='',company='',limit=12,offset=0,browse=false}={}){
  const page=matches.slice(start,start+size);page.total=matches.length;return page;
 }
 function loadScript(src){return new Promise((resolve,reject)=>{const s=root.document.createElement('script');s.src=src;const timeout=setTimeout(()=>{s.remove();reject(new Error('商品目錄載入逾時，請重試。'));},30000);s.onload=()=>{clearTimeout(timeout);resolve();};s.onerror=()=>{clearTimeout(timeout);s.remove();reject(new Error('商品目錄無法載入，請檢查檔案或網路後重試。'));};root.document.head.appendChild(s);});}
-function assemble(manifest,shards){
+function assemble(manifest,shards,references=root.PolicyProductCatalogReferences||{}){
  if(!manifest||!Array.isArray(manifest.shards)||!Array.isArray(shards)||shards.length!==manifest.shards.length)throw new Error('商品目錄格式不正確。');
  const products=shards.flat();
  if(products.length!==manifest.count||manifest.shards.some((sh,i)=>!Array.isArray(shards[i])||shards[i].length!==sh.count))throw new Error('商品目錄不完整，未以部分目錄配對。');
- return {...manifest,products};
+ if(manifest.referenceShards?.length&&Object.keys(references).length!==manifest.referenceShards.reduce((n,s)=>n+s.count,0))throw new Error('商品來源索引不完整，請重新載入。');
+ return {...manifest,products,references};
 }
 function load(){
  if(root.PolicyProductCatalogData)return Promise.resolve(root.PolicyProductCatalogData);
@@ -42,10 +48,12 @@ function load(){
   if(!manifest||!Array.isArray(manifest.shards))throw new Error('商品目錄格式不正確。');
   root.PolicyProductCatalogShards=[];
   for(const shard of manifest.shards)await loadScript(shard.file);
+  root.PolicyProductCatalogReferences={};
+  for(let i=0;i<(manifest.referenceShards||[]).length;i+=6)await Promise.all(manifest.referenceShards.slice(i,i+6).map(s=>loadScript(s.file)));
   root.PolicyProductCatalogData=assemble(manifest,root.PolicyProductCatalogShards);
   return root.PolicyProductCatalogData;
  })().catch(err=>{pending=null;root.PolicyProductCatalogData=undefined;root.PolicyProductCatalogShards=[];throw err;});
  return pending;
 }
-return {norm,insurer,companyMatches,companies,search,load,assemble};
+return {norm,insurer,companyMatches,companies,search,load,assemble,registryId};
 });

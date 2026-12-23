@@ -1433,12 +1433,13 @@ $('#ref-clear').addEventListener('click',()=>{if($('#ocr-go').disabled)return;cl
 $('#ocr-stop').addEventListener('click',()=>{ocrGeneration++;ocrDraft=null;ocrDocuments=[];$('#ocr-preview').hidden=true;$('#ocr-stop').disabled=true;$('#ocr-status').textContent='已取消辨識，等待目前圖片處理結束；不會匯入資料。';resetOcrProgress();});
 /* Product matching only sends queries to the bundled local catalog. */
 let catalogGeneration=0;
-if(window.PolicyProductCatalogManifest){const m=PolicyProductCatalogManifest;$('#catalog-dataset').textContent='已收錄 '+m.companies+' 家公司、'+Number(m.count).toLocaleString('zh-TW')+' 筆商品參考資料。來源：'+m.source+'。範圍未完整，缺漏不代表沒有商品；不同版本與來源分列，不含個人保費或給付金額。';}
+if(window.PolicyProductCatalogManifest){const m=PolicyProductCatalogManifest;$('#catalog-dataset').textContent='已收錄 '+m.companies+' 家公司、'+Number(m.count).toLocaleString('zh-TW')+' 筆商品參考資料。來源：'+m.source+(m.supplementalSources?.length?'；另整合 '+m.supplementalSources.map(s=>s.file).join('、'):'')+'。範圍未完整，缺漏不代表沒有商品；不同版本與來源分列，不含個人保費或給付金額。';}
 if(window.PolicyBuildInfo)$('#catalog-release').textContent='即時篩選 '+PolicyBuildInfo.searchVersion+' · 版本 '+PolicyBuildInfo.revision+' · 可展開全部符合商品';
 function productCard(p){
   const card=document.createElement('div');card.className='card';
   const title=document.createElement('strong');title.textContent=p.company+' · '+p.name;card.append(title);
-  const meta=document.createElement('p');meta.className='note';meta.textContent=[p.code?'代號 '+p.code:'代號未提供',p.type,p.currency,p.document?'文號 '+p.document:'文號未提供',p.saleDate?'銷售日 '+p.saleDate:'銷售日未提供',p.endDate?'停售日 '+p.endDate:'停售日未提供',p.status?'原表狀態 '+p.status:'',p.reason].filter(Boolean).join(' · ');card.append(meta);
+  const meta=document.createElement('p');meta.className='note';meta.textContent=[p.code?'代號 '+p.code:'代號未提供',p.type,p.currency,p.document?'文號 '+p.document:'文號未提供',p.saleDate?'銷售日 '+p.saleDate:'銷售日未提供',p.endDate?'停售日 '+p.endDate:'停售日未提供',p.status?'原表狀態 '+p.status:'',p.registryId?'保發中心登錄編號 '+p.registryId:'',p.reason].filter(Boolean).join(' · ');card.append(meta);
+  if(p.references?.length){const ref=document.createElement('p');ref.className='note';ref.textContent='補充來源：'+p.references.map(r=>{const source=PolicyProductCatalogManifest.supplementalSources?.find(s=>s.id===r.sourceId);return (source?.file||r.sourceId)+' · 原表列 '+r.rows.join('、')+' · 分類 '+r.categories.join('／')+(r.variants?.length?'（有不同原始記載，須核對）':'');}).join('；');card.append(ref);}
   if(p.notes){const note=document.createElement('p');note.className='note';note.textContent='原表備註：'+p.notes;card.append(note);}
   const source=document.createElement('p');source.className='note';source.textContent='來源：'+(p.source||'未註明')+'；原表列 '+p.rows.join('、')+'。候選資料，請核對投保版本。';card.append(source);
   for(const [label,url]of [['原表條款／參考連結',p.termsUrl],['商品詳細頁',p.detailUrl]])if(/^https?:\/\//i.test(url)){const a=document.createElement('a');a.textContent=label+' ';a.href=url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
@@ -1477,7 +1478,7 @@ async function matchOcrProducts(){
   const group=document.createElement('details'),summary=document.createElement('summary');summary.textContent='險種 '+(i+1)+'：'+r.name+' · '+results.length+' 筆候選';group.append(summary);
   for(const p of results){const card=productCard(p),button=document.createElement('button');button.type='button';button.className='btn';button.textContent='核對後採用此名稱與代號';button.addEventListener('click',()=>{
     if(RO||ocrDraft!==draft)return;captureOcrDraft();const rider=ocrDraft.riders[i];if(!rider)return;
-    rider.name=p.name;rider.code=p.code;rider.productRef={id:p.id,company:p.company,name:p.name,code:p.code,document:p.document,saleDate:p.saleDate,termsUrl:p.termsUrl,detailUrl:p.detailUrl,rows:p.rows,source:p.source,confirmed:true};
+    rider.name=p.name;rider.code=p.code;rider.productRef={id:p.id,company:p.company,name:p.name,code:p.code,document:p.document,saleDate:p.saleDate,termsUrl:p.termsUrl,detailUrl:p.detailUrl,rows:p.rows,source:p.source,registryId:p.registryId,references:p.references||[],confirmed:true};
     if(rider.main)ocrDraft.name=p.name;if(!ocrDraft.insurer)ocrDraft.insurer=p.company;renderOcrDraft();
   });card.append(button);group.append(card);}box.append(group);
  });status.textContent=count?'已列出候選，請核對公司、文號與日期。選用只更新名稱、代號及來源，不填入保費或保障金額。':'未找到候選；可修正名稱或公司後重新比對。目錄缺漏不代表沒有保障。';
@@ -1671,7 +1672,7 @@ $('#ocr-import').addEventListener('click',()=>{
   if((d.prem!==null&&(!Number.isFinite(d.prem)||d.prem<0))||d.riders.some(r=>r.prem!==null&&(!Number.isFinite(r.prem)||r.prem<0))||Object.values(d.cov).some(v=>v.some(x=>x!==null&&(!Number.isFinite(x)||x<0))||(v[0]===null&&v[1]!=null)||(v[0]!=null&&v[1]!=null&&v[1]<v[0])))return fail('保費與保障金額必須為零或正數。');
   if(!d.no&&!$('#ocr-save-incomplete').checked)return fail('請補上保單號碼，或勾選先儲存待補資料。','ocr-no');
   if(d.type!=='endorsement'&&!d.riders.length){if(!d.name)return fail('請先補上商品名稱。');d.riders=[{name:d.name,cat:$('#ocr-cat').value,main:1,prem:null,amt:'',term:'',code:''}];}
-  if(d.type!=='endorsement'&&!d.riders.some(r=>r.main))d.riders[0].main=1;
+  if(d.type!=='endorsement'&&!d.riders.some(r=>r.main))return fail('請依原保單確認主約；不會自動將第一列當作主約。');
   const known=d.riders.filter(r=>r.prem!==null), sum=known.reduce((s,r)=>s+r.prem,0);
   if(d.type!=='endorsement'&&d.prem!==null&&(sum>d.prem||(known.length===d.riders.length&&sum!==d.prem)))return fail('險種保費加總與每期保費合計不一致，請修正後再匯入。');
   if(d.type!=='endorsement'&&d.prem!==null&&known.length<d.riders.length){d.reportedPremiumTotal=d.prem;d.notes=[...new Set([...d.notes,'表列合計保費 '+d.prem+' 元；部分險種保費待補，不以合計推算分項。'])];}

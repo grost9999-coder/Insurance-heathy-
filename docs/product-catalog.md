@@ -1,5 +1,16 @@
 # 商品目錄整合
 
+## 2026-12-23 壽險中途版合併
+
+新增來源 `台灣30年壽險商品整理_中途版.xlsx`，SHA-256：`16da8e24b41d8e611bfdedd32e4a2152a19546c302ceb9c03fb5a087b8f682e1`。
+63,484列對應62,610個保發中心登錄編號：62,329個已在既有目錄，僅附加來源索引；281個新增商品。原72,961筆 metadata 完整保留，總計73,242筆。874筆跨分類列保留於來源索引的 categories 和 rows，不增加候選商品。不同商品版本的登錄編號不合併。
+
+執行 `python scripts/merge-life-catalog.py SOURCE.xlsx` 會驗證商品編號與官方詳細頁網址一致，合併至目前 www 目錄。相同檔案 SHA 重複執行不增加資料。原始 XLSX 留在使用者檔案庫，不納入 App 或 Git。manifest 的 sourceRows/sourceSha256 維持主來源資訊，新增來源使用 supplementalSources 各自記錄來源列數、雜湊、匹配數與新增數，不能將 sourceRows 當多來源加總。
+
+來源索引分片由 catalog.load 載入，依登錄編號連到候選，顯示原表名稱、列號與分類；選用後保留 references。登錄編號獨立顯示為 registryId，不填成保單險種代號，不推測保費、理賠額度或適用版本。索引缺片時不以部分資料繼續配對。
+
+OCR 此版新增國華等舊公司名稱；不再將未確認的第一列指定為主約。可辨識到的未勾選方框列略過，多個附約名稱串接時拒絕建立該險種並提示分列。這是防錯措施，尚不代表具備手寫勾選、圖像表格座標重建或條款自動換算能力。
+
 來源為使用者於2026/12/17提供的 `台灣30年保險商品整理_全商品版(2).xlsx`。全商品清單共72,961列、52家公司，本次完整metadata無完全相同重複列，全部保留。與先前38,698筆相比增加34,263筆；不同版本、來源與備註不合併。每筆保留原始列號，manifest保存來源檔名、工作表與SHA-256供核對。
 
 `python scripts/build-product-catalog.py <xlsx>` 以 openpyxl 串流讀取原始值，並直接保留 XLSX 原生超連結目標（不是只有「詳細頁」顯示文字），產出 `www/product-catalog-manifest.js` 與分片 `www/product-catalog-data-*.js`（每片約0.8MB）。原始檔不包含於儲存庫。建置工具依賴 Python openpyxl，執行時無需 Python。
