@@ -21,8 +21,15 @@ workflows:
     scripts:
       - name: Install dependencies
         script: |
+          set -eu
           npm ci
-          npm test
+      - name: Run automated tests
+        script: |
+          set -eu
+          git rev-parse HEAD
+          node --version
+          npm --version
+          node scripts/run-ci-tests.cjs
       - name: Add and sync iOS
         script: |
           node scripts/stamp-build.cjs
@@ -101,6 +108,8 @@ workflows:
           grep -i "error:" /tmp/ipa_build.log | head -n 80 || true
           exit $EXIT_CODE
     artifacts:
+      - /tmp/policy-tests.log
+      - /tmp/policy-test-failures.txt
       - build/ios/ipa/*.ipa
       - /tmp/ipa_build.log
       - /tmp/xcodebuild_logs/*.log
