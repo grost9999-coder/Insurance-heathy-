@@ -1,0 +1,55 @@
+-- Synthetic identities exist only inside this rolled-back transaction.
+-- Run as the project database administrator; never grant these test roles to app users.
+begin;
+do $$
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); q uuid; n integer; rejected boolean;
+begin
+ insert into auth.users(id) values(a),(b);
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform set_config('request.jwt.claims',json_build_object('sub',a,'role','authenticated')::text,true);
+ execute 'set local role authenticated';
+ insert into public.policy_vaults(owner_id,ciphertext,record_count) values(a,json_build_object('kind','policy-private-vault','v',1,'iterations',600000,'salt',repeat('a',24),'iv',repeat('a',16),'data',repeat('a',40))::text,1);
+ select count(*) into n from public.policy_vaults where owner_id=a;
+ if n<>1 then raise exception 'owner cannot read own vault';end if;
+ insert into public.member_preferences(user_id,region) values(a,'嘉義市');
+ insert into public.insurance_questions(title,body,public_consent) values('合成保障整理測試','這是沒有任何客戶資料的合成驗證問題',true) returning id into q;
+ rejected:=false;
+ begin insert into public.advisor_entitlements(user_id,verified,subscription_status) values(a,true,'active');exception when insufficient_privilege then rejected:=true;end;
+ if not rejected then raise exception 'client could grant paid access';end if;
+ execute 'reset role';
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ perform set_config('request.jwt.claims',json_build_object('sub',b,'role','authenticated')::text,true);
+ execute 'set local role authenticated';
+ select count(*) into n from public.policy_vaults where owner_id=a;
+ if n<>0 then raise exception 'cross-account vault read';end if;
+ select count(*) into n from public.member_preferences where user_id=a;
+ if n<>0 then raise exception 'cross-account private region read';end if;
+ select count(*) into n from public.insurance_questions where id=q;
+ if n<>0 then raise exception 'unmoderated question visible to others';end if;
+ update public.policy_vaults set revision=2 where owner_id=a;
+ get diagnostics n=row_count;
+ if n<>0 then raise exception 'cross-account vault update';end if;
+ rejected:=false;
+ begin insert into public.policy_vaults(owner_id,ciphertext) values(a,json_build_object('kind','policy-private-vault','v',1,'iterations',600000,'salt',repeat('a',24),'iv',repeat('a',16),'data',repeat('a',40))::text);exception when insufficient_privilege then rejected:=true;end;
+ if not rejected then raise exception 'forged vault owner accepted';end if;
+ execute 'reset role';
+ update public.insurance_questions set status='published' where id=q;
+ execute 'set local role authenticated';
+ rejected:=false;
+ begin insert into public.insurance_answers(question_id,body) values(q,'免費業務未核驗訂閱時應被拒絕回覆');exception when insufficient_privilege then rejected:=true;end;
+ if not rejected then raise exception 'unpaid answer accepted';end if;
+ rejected:=false;
+ begin insert into public.insurance_threads(advisor_id) values(a);exception when insufficient_privilege then rejected:=true;end;
+ if not rejected then raise exception 'unavailable advisor inquiry accepted';end if;
+ execute 'reset role';
+ execute 'set local role anon';
+ rejected:=false;
+ begin perform 1 from public.policy_vaults;exception when insufficient_privilege then rejected:=true;end;
+ if not rejected then raise exception 'anonymous vault access';end if;
+ rejected:=false;
+ begin perform public.public_advisors(null);exception when insufficient_privilege then rejected:=true;end;
+ if not rejected then raise exception 'anonymous RPC access';end if;
+ execute 'reset role';
+end$$;
+rollback;
+select json_build_object('isolation_checks','passed; synthetic records rolled back','app_users',(select count(*) from auth.users),'vaults',(select count(*) from public.policy_vaults),'questions',(select count(*) from public.insurance_questions)) as verification;

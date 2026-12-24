@@ -1,3 +1,7 @@
+-- Internal authorization helpers are outside the exposed API schema.
+create schema if not exists private;
+revoke all on schema private from public,anon;
+grant usage on schema private to authenticated;
 -- Apply in a user-owned Supabase project. Never expose service_role keys to the app.
 create table public.platform_staff(user_id uuid primary key references auth.users(id) on delete cascade);
 create table public.advisor_entitlements(
@@ -64,10 +68,10 @@ create index on public.platform_blocks(subject_id,owner_id);
 
 create function public.is_platform_staff() returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.platform_staff where user_id=auth.uid())$$;
 create function public.is_paid_advisor(target uuid) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.advisor_entitlements where user_id=target and verified and subscription_status='active' and expires_at>now())$$;
-create function public.is_available_advisor(target uuid) returns boolean language sql stable security definer set search_path='' as $$select public.is_paid_advisor(target) and exists(select 1 from public.advisor_profiles where user_id=target and listed)$$;
-create function public.is_platform_blocked(a uuid,b uuid) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.platform_blocks where (owner_id=a and subject_id=b)or(owner_id=b and subject_id=a))$$;
-create function public.is_thread_member(target uuid) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.insurance_threads where id=target and (user_id=auth.uid() or(advisor_id=auth.uid() and public.is_paid_advisor(advisor_id))))$$;
-create function public.can_send_thread(target uuid) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.insurance_threads where id=target and auth.uid() in(user_id,advisor_id) and public.is_paid_advisor(advisor_id) and not public.is_platform_blocked(user_id,advisor_id))$$;
+create function private.is_available_advisor(target uuid) returns boolean language sql stable security definer set search_path='' as $$select public.is_paid_advisor(target) and exists(select 1 from public.advisor_profiles where user_id=target and listed)$$;
+create function private.is_platform_blocked(a uuid,b uuid) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.platform_blocks where (owner_id=a and subject_id=b)or(owner_id=b and subject_id=a))$$;
+create function private.is_thread_member(target uuid) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.insurance_threads where id=target and (user_id=auth.uid() or(advisor_id=auth.uid() and public.is_paid_advisor(advisor_id))))$$;
+create function private.can_send_thread(target uuid) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.insurance_threads where id=target and auth.uid() in(user_id,advisor_id) and public.is_paid_advisor(advisor_id) and not private.is_platform_blocked(user_id,advisor_id))$$;
 
 -- Public content must not contain common contact/identity patterns. This is a
 -- conservative filter, not a guarantee: all public posts still require moderation.
@@ -81,7 +85,7 @@ begin
 end$$;
 create trigger question_privacy before insert or update on public.insurance_questions for each row execute function public.check_public_insurance_text();
 create trigger answer_privacy before insert or update on public.insurance_answers for each row execute function public.check_public_insurance_text();
-create function public.platform_rate_limit() returns trigger language plpgsql security definer set search_path='' as $$
+create function private.platform_rate_limit() returns trigger language plpgsql security definer set search_path='' as $$
 declare actor uuid:=auth.uid(); n integer; lim integer;
 begin
  if actor is null then raise exception '請先登入';end if;
@@ -93,10 +97,10 @@ begin
  if n>=lim then raise exception '操作過於頻繁，請稍後再試';end if;
  return new;
 end$$;
-create trigger question_rate before insert on public.insurance_questions for each row execute function public.platform_rate_limit();
-create trigger answer_rate before insert on public.insurance_answers for each row execute function public.platform_rate_limit();
-create trigger message_rate before insert on public.insurance_messages for each row execute function public.platform_rate_limit();
-create trigger report_rate before insert on public.platform_reports for each row execute function public.platform_rate_limit();
+create trigger question_rate before insert on public.insurance_questions for each row execute function private.platform_rate_limit();
+create trigger answer_rate before insert on public.insurance_answers for each row execute function private.platform_rate_limit();
+create trigger message_rate before insert on public.insurance_messages for each row execute function private.platform_rate_limit();
+create trigger report_rate before insert on public.platform_reports for each row execute function private.platform_rate_limit();
 create function public.validate_vault_write() returns trigger language plpgsql set search_path='' as $$
 declare e jsonb;
 begin
@@ -124,18 +128,18 @@ create policy own_advisor_read on public.advisor_profiles for select to authenti
 create policy own_advisor_insert on public.advisor_profiles for insert to authenticated with check(user_id=auth.uid());
 create policy own_advisor_update on public.advisor_profiles for update to authenticated using(user_id=auth.uid()) with check(user_id=auth.uid());
 create policy own_vault on public.policy_vaults for all to authenticated using(owner_id=auth.uid()) with check(owner_id=auth.uid());
-create policy question_read on public.insurance_questions for select to authenticated using(author_id=auth.uid() or public.is_platform_staff() or(status='published' and not public.is_platform_blocked(author_id,auth.uid())));
+create policy question_read on public.insurance_questions for select to authenticated using(author_id=auth.uid() or public.is_platform_staff() or(status='published' and not private.is_platform_blocked(author_id,auth.uid())));
 create policy question_insert on public.insurance_questions for insert to authenticated with check(author_id=auth.uid() and status='pending');
 create policy question_moderate on public.insurance_questions for update to authenticated using(public.is_platform_staff()) with check(public.is_platform_staff());
 create policy question_delete on public.insurance_questions for delete to authenticated using(author_id=auth.uid() or public.is_platform_staff());
-create policy answer_read on public.insurance_answers for select to authenticated using((author_id=auth.uid() or public.is_platform_staff() or status='published') and not public.is_platform_blocked(author_id,auth.uid()) and exists(select 1 from public.insurance_questions q where q.id=question_id));
+create policy answer_read on public.insurance_answers for select to authenticated using((author_id=auth.uid() or public.is_platform_staff() or status='published') and not private.is_platform_blocked(author_id,auth.uid()) and exists(select 1 from public.insurance_questions q where q.id=question_id));
 create policy answer_insert on public.insurance_answers for insert to authenticated with check(author_id=auth.uid() and status='pending' and(public.is_platform_staff() or public.is_paid_advisor(auth.uid())) and exists(select 1 from public.insurance_questions q where q.id=question_id and q.status='published'));
 create policy answer_moderate on public.insurance_answers for update to authenticated using(public.is_platform_staff()) with check(public.is_platform_staff());
 create policy answer_delete on public.insurance_answers for delete to authenticated using(author_id=auth.uid() or public.is_platform_staff());
 create policy thread_read on public.insurance_threads for select to authenticated using(user_id=auth.uid() or(advisor_id=auth.uid() and public.is_paid_advisor(advisor_id)));
-create policy thread_start on public.insurance_threads for insert to authenticated with check(user_id=auth.uid() and public.is_available_advisor(advisor_id) and not public.is_platform_blocked(user_id,advisor_id));
-create policy message_read on public.insurance_messages for select to authenticated using(public.is_thread_member(thread_id));
-create policy message_send on public.insurance_messages for insert to authenticated with check(sender_id=auth.uid() and public.can_send_thread(thread_id));
+create policy thread_start on public.insurance_threads for insert to authenticated with check(user_id=auth.uid() and private.is_available_advisor(advisor_id) and not private.is_platform_blocked(user_id,advisor_id));
+create policy message_read on public.insurance_messages for select to authenticated using(private.is_thread_member(thread_id));
+create policy message_send on public.insurance_messages for insert to authenticated with check(sender_id=auth.uid() and private.can_send_thread(thread_id));
 create policy block_own on public.platform_blocks for all to authenticated using(owner_id=auth.uid()) with check(owner_id=auth.uid());
 create policy report_read on public.platform_reports for select to authenticated using(reporter_id=auth.uid() or public.is_platform_staff());
 create policy report_send on public.platform_reports for insert to authenticated with check(reporter_id=auth.uid() and status='pending');
@@ -155,10 +159,10 @@ grant insert(thread_id,sender_id,body) on public.insurance_messages to authentic
 grant insert(owner_id,subject_id),delete on public.platform_blocks to authenticated;
 grant insert(reporter_id,target_kind,target_id,reason),update(status) on public.platform_reports to authenticated;
 
-create function public.public_advisors(region_filter text default null) returns table(user_id uuid,display_name text,region text,bio text) language sql stable security definer set search_path='' as $$select a.user_id,a.display_name,a.region,a.bio from public.advisor_profiles a where auth.uid() is not null and a.listed and public.is_paid_advisor(a.user_id) and not public.is_platform_blocked(auth.uid(),a.user_id) and(region_filter is null or a.region=region_filter) order by a.display_name,a.user_id limit 200$$;
+create function public.public_advisors(region_filter text default null) returns table(user_id uuid,display_name text,region text,bio text) language sql stable security definer set search_path='' as $$select a.user_id,a.display_name,a.region,a.bio from public.advisor_profiles a where auth.uid() is not null and a.listed and public.is_paid_advisor(a.user_id) and not private.is_platform_blocked(auth.uid(),a.user_id) and(region_filter is null or a.region=region_filter) order by a.display_name,a.user_id limit 200$$;
 -- Definer helpers are not executable by anonymous roles (nor arbitrary PUBLIC).
-revoke execute on function public.is_platform_staff(),public.is_paid_advisor(uuid),public.is_available_advisor(uuid),public.is_platform_blocked(uuid,uuid),public.is_thread_member(uuid),public.can_send_thread(uuid),public.public_advisors(text),public.platform_rate_limit(),public.check_public_insurance_text(),public.validate_vault_write() from public,anon;
-grant execute on function public.is_platform_staff(),public.is_paid_advisor(uuid),public.is_available_advisor(uuid),public.is_platform_blocked(uuid,uuid),public.is_thread_member(uuid),public.can_send_thread(uuid),public.public_advisors(text) to authenticated;
+revoke execute on function public.is_platform_staff(),public.is_paid_advisor(uuid),private.is_available_advisor(uuid),private.is_platform_blocked(uuid,uuid),private.is_thread_member(uuid),private.can_send_thread(uuid),public.public_advisors(text),private.platform_rate_limit(),public.check_public_insurance_text(),public.validate_vault_write() from public,anon;
+grant execute on function public.is_platform_staff(),public.is_paid_advisor(uuid),private.is_available_advisor(uuid),private.is_platform_blocked(uuid,uuid),private.is_thread_member(uuid),private.can_send_thread(uuid),public.public_advisors(text) to authenticated;
 
 -- Region is private by default; public service area is a separate advisor choice.
 create table public.member_preferences(user_id uuid primary key references auth.users(id) on delete cascade,region text not null check(region in ('臺北市','新北市','桃園市','臺中市','臺南市','高雄市','基隆市','新竹市','嘉義市','新竹縣','苗栗縣','彰化縣','南投縣','雲林縣','嘉義縣','屏東縣','宜蘭縣','花蓮縣','臺東縣','澎湖縣','金門縣','連江縣')));
@@ -168,6 +172,13 @@ grant select,insert,update,delete on public.member_preferences to authenticated;
 create policy own_member_preferences on public.member_preferences for all to authenticated using(user_id=auth.uid()) with check(user_id=auth.uid());
 
 -- A published answer links to one available advisor without exposing private profiles.
-create function public.public_advisor(target uuid) returns table(user_id uuid,display_name text,region text,bio text) language sql stable security definer set search_path='' as $$select a.user_id,a.display_name,a.region,a.bio from public.advisor_profiles a where auth.uid() is not null and a.user_id=target and a.listed and public.is_paid_advisor(a.user_id) and not public.is_platform_blocked(auth.uid(),a.user_id)$$;
+create function public.public_advisor(target uuid) returns table(user_id uuid,display_name text,region text,bio text) language sql stable security definer set search_path='' as $$select a.user_id,a.display_name,a.region,a.bio from public.advisor_profiles a where auth.uid() is not null and a.user_id=target and a.listed and public.is_paid_advisor(a.user_id) and not private.is_platform_blocked(auth.uid(),a.user_id)$$;
 revoke execute on function public.public_advisor(uuid) from public,anon;
 grant execute on function public.public_advisor(uuid) to authenticated;
+
+-- Index owner and rate-limit lookups, including referencing foreign keys.
+create index on public.insurance_questions(author_id,created_at);
+create index on public.insurance_answers(author_id,created_at);
+create index on public.insurance_threads(advisor_id);
+create index on public.insurance_messages(sender_id,created_at);
+create index on public.platform_reports(reporter_id,created_at);

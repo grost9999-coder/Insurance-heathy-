@@ -1,8 +1,8 @@
 # 保單健檢平台：權限與部署狀態
 
-更新：2026-12-23（臺北）
+更新：2026-12-24（臺北）
 
-本次為實際程式與資料庫基礎。雲端服務預設關閉；尚未部署 Supabase、Apple 訂閱、業務資格查核流程或正式 App binary。不能把本文件視為已完成的上線驗收。
+Supabase 資料庫與帳號刪除服務已實際部署；App 雲端入口仍關閉，等待正式驗證信寄送、管理員指定及會員實際登入驗收。Apple 訂閱、業務資格查核營運流程與新版 iOS binary 尚未完成，不能把資料庫部署視為平台已正式上線。
 
 ## 已實作的使用規則
 
@@ -52,14 +52,24 @@ Supabase Auth 發行的 JWT 才可取得帳號資料。Session 僅記憶體保�
 
 已驗證 22 縣市數量與資料 hash，以及臺北、嘉義市／縣、雲林、臺南、高雄、澎湖、金門、連江的公開中心點。定位精度及縣市交界仍需本人確認。正式上線前應檢查官方是否已更新圖資。
 
-## 佈署次序（未完成項目）
+## 2026-12-24 實際部署與檢查
+
+- 已連接使用者建立的 `gdazgrcbkbsfqihkleve` 專案（eu-west-1）；部署前 public schema 與 Edge Functions 均為空，Auth 用戶數為 0。
+- 已套用 `20261224091311_policy_platform_foundation` 與 `20261224091530_platform_api_hardening` migrations（本機檔名與遠端 migration history 對齊），11 張資料表全部啟用 RLS。內部授權／封鎖／名錄查詢實作放在 private schema；公開 RPC 使用 SECURITY INVOKER 包裝，匿名沒有 EXECUTE 權限。
+- 已部署 `delete-account` v1。函式自行呼叫 Auth 驗證使用者，刪除前撤銷所有 refresh sessions；現有 access JWT 不會因登出立刻失效，帳號刪除後的資料由 FK cascade 移除，不應宣稱登出等於立即撤銷所有 JWT。尚未以真實 Email 帳號驗收完整刪除流程。
+- `supabase/tests/live_isolation.sql` 已在遠端執行：本人可讀自己的加密備份，跨帳號讀寫與私人地區、未審核問題、免費業務回覆、未開放接洽業務私訊、匿名讀取與 RPC、客戶端偽造訂閱均被阻擋。合成用戶與資料只存在於同一交易並 ROLLBACK，執行後 Auth 用戶、備份與問題均為 0。
+- 實際 HTTPS 檢查：Auth settings 200，Email 啟用且需驗證；匿名讀取保單 401；未登入呼叫刪除帳號 401。未發送任何驗證信，未假冒已完成會員收信測試。
+- Supabase security／performance／health 檢查（warning 以上）均 complete、issues 空。這是當次設定與查詢檢查結果，並非滲透測試或零風險保證。
+- `www/platform-config.js` 已填入公開 project URL 與 publishable key，沒有 service role／secret key；`enabled:false` 保留，避免尚未驗收的寄信與營運入口提前開放。
+
+## 後續佈署次序（未完成項目）
 
 1. 連接使用者持有的 Supabase，選擇合適區域；設定正式網域、郵件寄送、驗證碼信件模板（需包含 OTP token）、驗證信與登入 rate limit／CAPTCHA。
-2. 在空白測試專案套用 `supabase/migrations/202612230001_platform.sql`，以兩組真實測試帳號再跑 RLS、備份衝突、阻擋越權及到期情境。現有資料庫須先檢查相容性，不可直接重跑 create table migration。
-3. 部署 `delete-account`；真機確認本機縣市定位權限、交界／多島及失敗手選流程，並核對隨附的官方圖資版本。不得加入精確座標蒐集或 log。
+2. 資料庫 migrations 已套用；不得重跑初始 create table。接著以兩組實際會員帳號驗收註冊、登入、收信與加密備份往返；遠端交易隔離及本機到期／衝突回歸已通過。
+3. `delete-account` 已部署，待實際會員完整刪除驗收；真機確認本機縣市定位權限、交界／多島及失敗手選流程，並核對隨附的官方圖資版本。不得加入精確座標蒐集或 log。
 4. 指定管理員帳號，建立業務資格查核、申訴與濫用處理規則。僅 server／SQL 管理者能寫 staff、entitlements。不得接受客戶端「付款成功」作為權限依據。
 5. 在 App Store Connect 建立業務訂閱產品，決定月／年價格；接上 StoreKit 與 App Store Server API／通知，在伺服器驗證 app bundle、產品、交易、撤銷、期限與重播，再更新 entitlements。此步尚未寫入購買／驗證功能，不能讓實際付費者使用目前的空白購買流程。
-6. 更新 `www/platform-config.js` 的 project URL 與 **publishable / anon** key。禁止 service-role／secret key。所有服務、審核、刪除、訂閱驗證完成並通過測試後，才把 enabled 改為 true。
+6. `www/platform-config.js` 已填入 project URL 與公開 publishable key。禁止 service-role／secret key。所有服務、審核、刪除、訂閱驗證完成並通過測試後，才把 enabled 改為 true。
 7. 更新隱私政策、使用者條款、保險諮詢／招攬揭露、App 隱私標籤、定位權限說明；帳號刪除、訂閱恢復／管理、退訂處理與客服需真實可用。上架前另做臺灣法規與保險公司合規審核。
 8. Node 22 `npm ci`、`npm test`，Capacitor sync、真機回歸、TestFlight 新 build，再正式發布。這次尚未建立 iOS IPA 或部署現有公開網站。
 
@@ -70,4 +80,4 @@ Supabase Auth 發行的 JWT 才可取得帳號資料。Session 僅記憶體保�
 - 正式 HTML 啟動與資料庫 gate 的 JSDOM 整合測試：家庭與客戶隔離顯示、客戶同意、5 份上限、密文儲存、缺少元件時停止讀取。
 - PGlite 真正 PostgreSQL RLS 測試：跨帳號、管理員、無效與到期訂閱、已封鎖、匿名、直接偽造權限、公開審核、私訊、rate limit、雲端 revision 衝突。
 - 縣市多邊形／洞／多島／查無／衝突，以及官方 22 縣市檔案、hash、9 個公開中心點測試；不是所有道路與縣市交界的全面精度驗證。
-- Supabase 實際 Email、Edge Function、StoreKit、Apple 審核與真機定位仍需佈署後驗收；不可用本機測試取代。此環境未能下載 Chromium 測試執行檔（網路拒絕），因此沒有宣稱已完成瀏覽器視覺／iPhone 真機驗收。
+- Supabase Email 收信、Edge Function 真實登入後刪除、StoreKit、Apple 審核與真機定位仍需驗收；已完成匿名 Edge Function 阻擋與遠端 RLS，但不可用這些取代完整會員實測。此環境未能下載 Chromium 測試執行檔（網路拒絕），因此沒有宣稱已完成瀏覽器視覺／iPhone 真機驗收。

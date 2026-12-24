@@ -8,3 +8,6 @@ ios/App/Pods/
 
 # PDF runtime copied from the pinned npm dependency
 /www/vendor/pdfjs/
+
+# Local Supabase CLI cache
+/supabase/.temp/

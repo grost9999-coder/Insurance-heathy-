@@ -16,9 +16,9 @@ test("Postgres RLS enforces private vaults, paid replies, user-initiated chat, m
     );
     for (const id of Object.values(ids))
       await db.query("insert into auth.users values($1)", [id]);
-    await db.exec(
-      fs.readFileSync("supabase/migrations/202612230001_platform.sql", "utf8"),
-    );
+    for (const file of fs.readdirSync("supabase/migrations").filter(x => x.endsWith(".sql")).sort())
+      await db.exec(fs.readFileSync("supabase/migrations/" + file, "utf8"));
+    assert.equal((await db.query("select count(*)::int as n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef")).rows[0].n, 0);
     const as = async (user, sql, args = []) => {
       await db.exec("set role authenticated");
       await db.query("select set_config('request.jwt.claim.sub',$1,false)", [

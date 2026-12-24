@@ -44,6 +44,9 @@ Deno.serve(async (request) => {
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const jwt = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  const revoked = await admin.auth.admin.signOut(jwt, "global");
+  if (revoked.error) return reply(500, { error: "登出其他裝置未完成，請稍後重試" });
   const result = await admin.auth.admin.deleteUser(user.id);
   if (result.error) return reply(500, { error: "刪除未完成，請聯絡客服" });
   return reply(200, { deleted: true });
