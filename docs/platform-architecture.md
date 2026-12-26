@@ -1,6 +1,6 @@
 # 保單健檢平台：權限與部署狀態
 
-更新：2026-12-24（臺北）
+更新：2026-12-26（臺北）
 
 Supabase 資料庫與帳號刪除服務已實際部署；App 雲端入口仍關閉，等待正式驗證信寄送、管理員指定及會員實際登入驗收。Apple 訂閱、業務資格查核營運流程與新版 iOS binary 尚未完成，不能把資料庫部署視為平台已正式上線。
 
@@ -70,6 +70,16 @@ Supabase Auth 發行的 JWT 才可取得帳號資料。Session 僅記憶體保�
 - 本機測試已驗證升權條件、到期、單次使用與邀請私密性；2026-12-26 遠端交易回滾測試已驗證未確認 Email 時無權限、確認後可啟用。合成用戶與邀請不留存。
 - 真實管理員尚未註冊 App 會員，尚未發送驗證信。會員入口仍關閉，待寄信與返回網址設定、真實註冊驗收；不可宣稱已能登入。
 
+## 會員驗證流程整備（2026-12-26）
+
+- 已透過 Google → GitHub 登入 Supabase 後台；這是專案管理登入，不代表已建立 App 會員或取得 platform_staff。
+- 後台 Site URL 仍為 localhost，SMTP 未啟用。當前 Supabase UI 明示必須設定 custom SMTP 才能編輯信件模板，因此兩份 OTP 模板先保存在 `supabase/templates/`，尚未套用到實際寄送服務。
+- 已新增註冊驗證碼重寄；同一欄位可輸入註冊或登入碼。寄送成功回應只代表請求受理，不保證收件匣已送達。
+- `www/auth-confirmed.html` 提供手機可讀的返回說明；`auth-confirmed.js` 立即從網址移除 code／fragment，不保存、不記錄、不轉送憑證。它不會交換 session，也不會僅憑網址內容宣稱信箱已驗證。
+- 雲端入口仍為 disabled；待確定寄信服務、套用模板及返回網址、實際收信與兩帳號登入隔離驗收後才開放。原有本機加密、五份健檢與保單辨識功能可獨立使用。
+- 公開網頁第 5 版已成功發布：https://policy-checkup-friends-hanben.grost9999.chatgpt.site 。來源 Site commit efbaad61db76ce6cefe9e0361344c866c2c8eb42。沒有發布客戶資料或服務端秘密。
+- Node 22 全部 103 項測試通過；實際瀏覽器已驗證私人資料庫入口及過期連結提示，網址片段在返回頁被移除。未做 iPhone 真機登入／收信驗收。
+
 ## 後續佈署次序（未完成項目）
 
 1. 連接使用者持有的 Supabase，選擇合適區域；設定正式網域、郵件寄送、驗證碼信件模板（需包含 OTP token）、驗證信與登入 rate limit／CAPTCHA。
@@ -79,7 +89,7 @@ Supabase Auth 發行的 JWT 才可取得帳號資料。Session 僅記憶體保�
 5. 在 App Store Connect 建立業務訂閱產品，決定月／年價格；接上 StoreKit 與 App Store Server API／通知，在伺服器驗證 app bundle、產品、交易、撤銷、期限與重播，再更新 entitlements。此步尚未寫入購買／驗證功能，不能讓實際付費者使用目前的空白購買流程。
 6. `www/platform-config.js` 已填入 project URL 與公開 publishable key。禁止 service-role／secret key。所有服務、審核、刪除、訂閱驗證完成並通過測試後，才把 enabled 改為 true。
 7. 更新隱私政策、使用者條款、保險諮詢／招攬揭露、App 隱私標籤、定位權限說明；帳號刪除、訂閱恢復／管理、退訂處理與客服需真實可用。上架前另做臺灣法規與保險公司合規審核。
-8. Node 22 `npm ci`、`npm test`，Capacitor sync、真機回歸、TestFlight 新 build，再正式發布。這次尚未建立 iOS IPA 或部署現有公開網站。
+8. Node 22 `npm ci`、`npm test`，Capacitor sync、真機回歸、TestFlight 新 build，再正式發布。網頁已更新至第 5 版；這次尚未建立 iOS IPA／TestFlight 新建置。
 
 ## 本次測試範圍
 

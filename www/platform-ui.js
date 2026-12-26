@@ -248,7 +248,7 @@
               );
               password.value = "";
               if (data.session) await signedIn(content, status);
-              else status.textContent = "請到信箱完成帳號驗證後，再回來登入。";
+              else status.textContent = "註冊申請已送出；請查看信箱，將信件內的驗證碼填入下方，完成信箱驗證。";
             }),
           ),
           btn("寄送登入驗證碼", () =>
@@ -257,8 +257,14 @@
               status.textContent = "驗證碼已寄出；請至信箱查看。";
             }),
           ),
+          btn("重寄註冊驗證碼", () =>
+            safe(status, async () => {
+              await api.resendRegistrationCode(email.value.trim());
+              status.textContent = "重寄申請已送出；請查看收件匣與垃圾郵件。";
+            }),
+          ),
         );
-        const otp = field(form, "信箱登入驗證碼（已申請時使用）");
+        const otp = field(form, "信箱驗證碼（註冊／登入）");
         otp.inputMode = "numeric";
         otp.autocomplete = "one-time-code";
         form.append(

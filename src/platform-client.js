@@ -78,7 +78,11 @@ class Platform {
       }),
     );
   }
+  async resendRegistrationCode(email) {
+    checked(await this.db.auth.resend({ type: "signup", email }));
+  }
   async verifyCode(email, token) {
+    if (!/^[0-9]{6,10}$/.test(token)) throw Error("請輸入信件中的完整數字驗證碼");
     const data = checked(
       await this.db.auth.verifyOtp({ email, token, type: "email" }),
     );
