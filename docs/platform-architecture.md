@@ -62,6 +62,14 @@ Supabase Auth 發行的 JWT 才可取得帳號資料。Session 僅記憶體保�
 - Supabase security／performance／health 檢查（warning 以上）均 complete、issues 空。這是當次設定與查詢檢查結果，並非滲透測試或零風險保證。
 - `www/platform-config.js` 已填入公開 project URL 與 publishable key，沒有 service role／secret key；`enabled:false` 保留，避免尚未驗收的寄信與營運入口提前開放。
 
+## 管理員信箱預留（2026-12-26 核對）
+
+- `20261224100413_verified_staff_invitation.sql` 已部署；邀請放在未公開的 private schema，啟用 RLS 並撤銷匿名與登入會員的讀寫權限。
+- 管理員信箱僅在遠端私有資料表預留，不放入公開程式、文件或前端設定。當次預留期限為 2027-01-07 18:04（臺北）。
+- Auth 確認 Email 後，受信任的資料庫 trigger 才兌換一次邀請並加入 platform_staff。未驗證、匿名、過期與已使用邀請無法升權；刪除帳號後重註冊不會自動重得舊邀請。
+- 本機測試已驗證升權條件、到期、單次使用與邀請私密性；2026-12-26 遠端交易回滾測試已驗證未確認 Email 時無權限、確認後可啟用。合成用戶與邀請不留存。
+- 真實管理員尚未註冊 App 會員，尚未發送驗證信。會員入口仍關閉，待寄信與返回網址設定、真實註冊驗收；不可宣稱已能登入。
+
 ## 後續佈署次序（未完成項目）
 
 1. 連接使用者持有的 Supabase，選擇合適區域；設定正式網域、郵件寄送、驗證碼信件模板（需包含 OTP token）、驗證信與登入 rate limit／CAPTCHA。

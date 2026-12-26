@@ -12,10 +12,10 @@ test("Postgres RLS enforces private vaults, paid replies, user-initiated chat, m
   const db = new PGlite();
   try {
     await db.exec(
-      `create role anon nologin;create role authenticated nologin;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth,public to authenticated,anon;grant execute on function auth.uid() to authenticated,anon;`,
+      `create role anon nologin;create role authenticated nologin;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,is_anonymous boolean default false);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth,public to authenticated,anon;grant execute on function auth.uid() to authenticated,anon;`,
     );
     for (const id of Object.values(ids))
-      await db.query("insert into auth.users values($1)", [id]);
+      await db.query("insert into auth.users(id) values($1)", [id]);
     for (const file of fs.readdirSync("supabase/migrations").filter(x => x.endsWith(".sql")).sort())
       await db.exec(fs.readFileSync("supabase/migrations/" + file, "utf8"));
     assert.equal((await db.query("select count(*)::int as n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef")).rows[0].n, 0);
