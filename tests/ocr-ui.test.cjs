@@ -113,3 +113,15 @@ test('model startup failure restores upload controls and reports the cause',asyn
  const a=await app([cover],{native:false});try{a.w.Tesseract.createWorker=async()=>{throw new Error('合成模型啟動失敗');};await a.run(1);assert.match(a.q('#ocr-status').textContent,/合成模型啟動失敗/);assert.equal(a.q('#ref-file').disabled,false);assert.equal(a.q('#ref-camera').disabled,false);assert.equal(a.clients()[0].policies.length,0);
  }finally{a.dom.window.close();}
 });
+
+test('manual coverage and goals are reachable from gap report and immediately produce a specific direction',async()=>{
+ const a=await app([cover]);try{await a.run(1);a.q('#ocr-import').click();
+ const gapTab=a.q('[data-tab="gaps"]')||a.q('[data-tab="gap"]');if(gapTab)gapTab.click();
+ assert.match(a.q('#gap-advisor-review').textContent,/完成缺口分析，還差哪些資料/);
+ a.q('#gap-advisor-review [data-review-coverage="hospDaily"]').click();const amount=a.q('#pol-list [data-k="hospDaily"][data-j="0"]');assert.ok(amount);amount.value='1000';amount.dispatchEvent(new a.w.Event('input',{bubbles:true}));
+ a.q('#gap-advisor-review [data-review-needs]').click();assert.equal(a.q('#need-hospital').closest('details').open,true);assert.equal(a.q('#t-overview').hidden,false);
+ a.q('#need-hospital').value='3000';a.q('#need-hospital').dispatchEvent(new a.w.Event('input',{bubbles:true}));a.q('#needs-confirm').click();await tick();
+ assert.match(a.q('#gap-advisor-review').textContent,/差額 2,000 元/);assert.match(a.q('#gap-advisor-review').textContent,/估算缺口 2,000 元/);assert.match(a.q('#gap-advisor-review').textContent,/手動核對輸入/);
+ const c=a.clients()[0];assert.equal(c.policies[0].cov.hospDaily[0],1000);assert.equal(c.needs.hospital,3000);assert.equal(c.needs.confirmed,true);
+ }finally{a.dom.window.close();}
+});

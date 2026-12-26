@@ -45,3 +45,10 @@ test('summary table flags blank, insufficient and covered at a glance',()=>{
 });
 
 test('confirmed needs use complete evidence and report budget without treating incomplete rider evidence as a full gap',()=>{const c={assume:{},needs:{confirmed:true,hospital:3000,budget:30000},policies:[{id:'a',freq:'年繳',riders:[{prem:23000}],cov:{hospDaily:[1500]},covEvidence:{hospDaily:{complete:false}}}]};let r=PolicyReview.build(c);assert.equal(r.needGaps[0].gap,null);assert.equal(r.budgetRemaining,7000);c.policies[0].covEvidence.hospDaily.complete=true;r=PolicyReview.build(c);assert.equal(r.needGaps[0].gap,1500);assert.ok(r.recommendations.some(x=>x.gap===1500));c.policies[0].riders[0].prem=null;assert.equal(PolicyReview.build(c).budgetRemaining,null);});
+
+test('name and listed plan alone expose blockers and conditional directions, never an invented gap',()=>{
+ const c={policies:[{insurer:'國華人壽',riders:[{name:'國華人壽安家保本終身壽險',code:'AH',amt:'200000',prem:0},{name:'國華人壽安心住院醫療日額給付終身保險附約',amt:'10'}],cov:{}}]};
+ const r=PolicyReview.build(c);assert.equal(r.knownAmountCount,0);assert.equal(r.flow.goalCount,0);assert.equal(r.flow.pendingGroups.length,14);assert.equal(r.annualPremium,null);assert.ok(r.planningDirections.length>0);assert.ok(r.planningDirections.every(d=>d.gap===null));assert.equal(r.recommendations.length,0);
+ c.needs={confirmed:true,hospital:3000};c.policies[0].cov={hospDaily:[1000]};c.policies[0].covEvidence={hospDaily:{complete:true,source:'手動核對輸入'}};
+ const after=PolicyReview.build(c);assert.equal(after.needGaps[0].gap,2000);assert.ok(after.recommendations.some(d=>d.gap===2000));assert.equal(after.facts.find(f=>f.key==='hospDaily').known[0].source,'手動核對輸入');
+});
