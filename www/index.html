@@ -1579,7 +1579,7 @@ function productPages(data,query,company,box,status,onSelect){
   box.querySelector('[data-catalog-more]')?.remove();
   const page=PolicyCatalog.search(data,{query,company,limit:size,offset,browse:!!company});
   for(const p of page){const item=onSelect?document.createElement('button'):productCard(p);
-   if(onSelect){item.type='button';item.className='btn';item.dataset.productId=p.id;item.textContent=p.company+' · '+p.name+' · '+(p.code||'代號未提供')+' · '+(p.document||p.saleDate||'版本日期未提供');item.addEventListener('click',()=>onSelect(p));}
+   if(onSelect){item.type='button';item.className='btn';item.dataset.productId=p.id;item.textContent=p.company+' · '+p.name+' · '+(p.code||'代號未提供')+' · '+(p.document||p.saleDate||'版本日期未提供')+(p.nameReference?' · 名稱參考，待核對版本（'+p.source+'）':'');item.addEventListener('click',()=>onSelect(p));}
    box.append(item);
   }
   offset+=page.length;status.textContent=page.total?'符合 '+page.total+' 筆，已顯示 '+offset+' 筆；不同版本請核對後選用。':(!query&&!company?'請輸入公司或商品名稱。':'沒有找到相符商品，仍可手動填寫。');
@@ -1634,9 +1634,27 @@ liveInput($('#np-name'),()=>{manualProduct=null;suggestManual();});liveInput($('
 $('#addform').addEventListener('reset',()=>{manualProduct=null;manualSequence++;manualBox.replaceChildren();$('#np-insurer-suggestions').replaceChildren();});
 bindCompany('np-insurer',()=>{manualProduct=null;suggestManual();});
 bindCompany('catalog-company',searchDirectory);
-bindCompany('ocr-insurer',()=>{captureOcrDraft();matchOcrProducts();});
+// The OCR document title also needs its own suggestions, even when no rider rows were recognized.
+const ocrTitleBox=suggestionBox($('#ocr-name'),'ocr-product-suggestions');let ocrTitleSequence=0;
+async function suggestOcrTitle(){
+ const sequence=++ocrTitleSequence,draft=ocrDraft,query=$('#ocr-name').value.trim(),company=$('#ocr-insurer').value.trim();
+ ocrTitleBox.replaceChildren();if(!draft||$('#ocr-preview').hidden||(!query&&!company))return;
+ ocrTitleBox.textContent='載入完整商品名稱…';
+ try{const data=await PolicyCatalog.load();if(sequence!==ocrTitleSequence||ocrDraft!==draft||$('#ocr-preview').hidden||query!==$('#ocr-name').value.trim()||company!==$('#ocr-insurer').value.trim())return;
+  const status=document.createElement('p'),list=document.createElement('div');ocrTitleBox.replaceChildren(status,list);
+  productPages(data,query,company,list,status,p=>{
+   if(RO||ocrDraft!==draft||$('#ocr-preview').hidden)return;
+   captureOcrDraft();draft.name=p.name;draft.insurer=p.company;
+   const main=draft.riders.find(r=>r.main);
+   if(main){main.name=p.name;main.code=p.code;main.productRef={id:p.id,company:p.company,name:p.name,code:p.code,document:p.document,saleDate:p.saleDate,termsUrl:p.termsUrl,detailUrl:p.detailUrl,rows:p.rows,source:p.source,registryId:p.registryId,references:p.references||[],confirmed:true};}
+   renderOcrDraft();$('#ocr-insurer-suggestions').replaceChildren();
+  });
+ }catch(e){if(sequence===ocrTitleSequence&&ocrDraft===draft)ocrTitleBox.textContent=e.message;}
+}
+$('#ocr-name').addEventListener('focus',suggestOcrTitle);
+bindCompany('ocr-insurer',()=>{captureOcrDraft();suggestOcrTitle();matchOcrProducts();});
 liveInput($('#catalog-query'),searchDirectory);liveInput($('#catalog-company'),searchDirectory);
-liveInput($('#ocr-insurer'),()=>{captureOcrDraft();matchOcrProducts();});liveInput($('#ocr-name'),()=>{captureOcrDraft();matchOcrProducts();});
+liveInput($('#ocr-insurer'),()=>{captureOcrDraft();suggestOcrTitle();matchOcrProducts();});liveInput($('#ocr-name'),()=>{captureOcrDraft();suggestOcrTitle();matchOcrProducts();});
 let riderMatchTimer;$('#ocr-riders').addEventListener('input',e=>{if(!e.target.matches('[data-ocr-rider-name]')||e.isComposing)return;clearTimeout(riderMatchTimer);riderMatchTimer=setTimeout(()=>{captureOcrDraft();matchOcrProducts();},180);});
 
 
@@ -1738,6 +1756,7 @@ function showOcrDraft(text){
   ocrIndex=0;renderOcrDraft();
 }
 function renderOcrDraft(){
+  ocrTitleSequence++;ocrTitleBox.replaceChildren();
   $('#ocr-catalog-results').replaceChildren();$('#ocr-catalog-status').textContent='';ocrDraft=ocrDocuments[ocrIndex];if(!ocrDraft){$('#ocr-preview').hidden=true;return;}
   $('#ocr-doc').innerHTML=ocrDocuments.map((d,i)=>'<option value="'+i+'">'+(i+1)+' / '+ocrDocuments.length+' · '+(d.type==='endorsement'?'批註書':'保單')+' · '+esc(d.no||'號碼待填')+'</option>').join('');$('#ocr-doc').value=String(ocrIndex);$('#ocr-type').value=ocrDraft.type;
   for(const [id,key]of [['insurer','insurer'],['no','no'],['name','name'],['prem','prem'],['freq','freq'],['start','start'],['insured','insured'],['holder','holder']])$('#ocr-'+id).value=ocrDraft[key]??'';

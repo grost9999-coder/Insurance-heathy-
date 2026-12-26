@@ -18,3 +18,10 @@ test('supplemental life catalog merges registry IDs and retains every source row
  assert.ok(catalog.search(data,{query:newId}).length);assert.equal(newProduct[3],'');
  assert.throws(()=>catalog.assemble(manifest,ctx.PolicyProductCatalogShards,{}),/來源索引不完整/);
 });
+
+test('legacy 國華 安家 has distinct name/code candidates without fabricated benefits',()=>{
+ const matches=catalog.search(data,{company:'國華人壽',query:'安家'});
+ assert.deepEqual(new Set(matches.map(p=>p.code)),new Set(['AH','AG','BE','H8']));
+ assert.ok(matches.every(p=>p.company==='國華人壽'&&p.name.includes('安家')&&p.detailUrl));
+ assert.ok(matches.every(p=>!p.premium&&!p.cov&&!p.saleDate&&p.notes.includes('非已核實')));
+});

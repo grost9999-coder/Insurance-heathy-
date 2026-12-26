@@ -6,9 +6,18 @@ const insurer=s=>norm(s).replace(/保險股份有限公司|股份有限公司|�
 const grams=s=>new Set(Array.from({length:Math.max(0,s.length-1)},(_,i)=>s.slice(i,i+2)));
 let pending;const indexes=new WeakMap();
 function registryId(url){return (String(url||'').match(/[?&]productId=([A-Za-z0-9-]+)/i)||[])[1]||'';}
+// Public name/code references supplement missing legacy products. No pricing or benefits.
+const legacyNames=[
+ ['AH','國華人壽安家保本終身壽險','https://finfo.tw/products/AH-國華人壽安家保本終身壽險-1998-12-21','Finfo 商品名稱參考'],
+ ['AG','國華人壽安家還本終身保險','https://finfo.tw/products/AG-國華人壽安家還本終身保險-1998-12-16','Finfo 商品名稱參考'],
+ ['BE','國華人壽安家還本終身保險','https://www.i835.com.tw/product/prod_info.php?no=18497','保險e聊站 商品名稱參考'],
+ ['H8','國華人壽安家增額保本終身壽險','https://www.i835.com.tw/product/prod_info.php?no=18494','保險e聊站 商品名稱參考']
+].map(([code,name,detailUrl,source])=>({id:'legacy-guohua-'+code,nameReference:true,company:'國華人壽',name,code,detailUrl,source,rows:[],references:[],document:'',saleDate:'',notes:'公開商品頁名稱參考，非已核實的投保版本；請對照原保單名稱、代號與條款，不自動填入保費、保額或理賠金額。查詢日期：2026-12-26。'}));
 function index(data){
  const refs=new Map();for(const r of Object.values(data.references||{})){if(!refs.has(r.registryId))refs.set(r.registryId,[]);refs.get(r.registryId).push(r);}
- return data.products.map(a=>{const p=Object.fromEntries(data.fields.map((k,i)=>[k,a[i]])),registry=registryId(p.detailUrl);return {...p,registryId:registry,references:refs.get(registry)||[],_registry:norm(registry),_name:norm(p.name),_company:insurer(p.company),_code:norm(p.code)};});
+ const source=data.products.map(a=>Object.fromEntries(data.fields.map((k,i)=>[k,a[i]])));
+ const extra=data.companies ? legacyNames.filter(p=>!source.some(x=>x.company===p.company&&x.name===p.name&&x.code===p.code)) : [];
+ return source.concat(extra).map(a=>{const p=a,registry=registryId(p.detailUrl);return {...p,registryId:registry,references:refs.get(registry)||[],_registry:norm(registry),_name:norm(p.name),_company:insurer(p.company),_code:norm(p.code)};});
 }
 function companyMatches(name,query){const c=insurer(query),n=insurer(name);return !c||n===c||(c.length>=2&&n.startsWith(c));}
 function companies(data,query=''){const q=norm(query);return [...new Set(data.products.map(p=>p[data.fields.indexOf('company')]))].filter(n=>!q||norm(n).includes(q)||companyMatches(n,query)).sort((a,b)=>a.localeCompare(b));}

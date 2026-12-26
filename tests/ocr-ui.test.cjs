@@ -78,3 +78,20 @@ test('impossible corrected dates are blocked while real leap dates save',async()
 test('unread payment frequency remains pending after import instead of assuming an annual premium',async()=>{
  const a=await app([cover.replace('每拾貳個月','')]);await a.run(1);assert.equal(a.q('#ocr-freq').value,'');a.q('#ocr-import').click();assert.equal(a.clients()[0].policies[0].freq,'');assert.match(a.q('#stats').textContent,/待確認/);assert.match(a.q('#advisor-review').textContent,/年繳保費：待補/);a.dom.window.close();
 });
+
+test('OCR header 安家 autocomplete works with zero riders and preserves premiums and benefits',async()=>{
+ const a=await app(['國華人壽\n保單批註書\n安家'],{catalog:true});try{
+ await a.run(1);assert.equal(a.q('#ocr-riders .ocr-rider-row'),null);
+ const input=(id,value)=>{a.q(id).value=value;a.q(id).dispatchEvent(new a.w.Event('input',{bubbles:true}));};
+ input('#ocr-insurer','國華人壽');input('#ocr-name','安家');
+ await new Promise(r=>setTimeout(r,300));
+ const options=[...a.q('#ocr-product-suggestions').querySelectorAll('[data-product-id]')];
+ assert.ok(options.length>0);assert.ok(options.every(b=>b.textContent.includes('國華')&&b.textContent.includes('安家')));
+ const full=options[0].textContent.split(' · ')[1];assert.ok(full.length>2);
+ const premium=a.q('#ocr-prem').value,benefits=[...a.w.document.querySelectorAll('[data-ocr-cov]')].map(e=>e.value);
+ options[0].click();assert.equal(a.q('#ocr-name').value,full);assert.equal(a.q('#ocr-insurer').value,'國華人壽');
+ assert.equal(a.q('#ocr-prem').value,premium);assert.deepEqual([...a.w.document.querySelectorAll('[data-ocr-cov]')].map(e=>e.value),benefits);
+ assert.equal(a.q('#ocr-riders .ocr-rider-row'),null);assert.equal(a.clients()[0].policies.length,0);
+ input('#ocr-name','絕不存在商品XYZ');await new Promise(r=>setTimeout(r,280));assert.match(a.q('#ocr-product-suggestions').textContent,/沒有找到相符商品/);
+ }finally{a.dom.window.close();}
+});
