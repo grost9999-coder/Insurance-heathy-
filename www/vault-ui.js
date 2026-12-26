@@ -8,12 +8,26 @@
       gate.className = "vault-screen";
       gate.setAttribute("aria-label", "私人保單資料庫解鎖");
       gate.innerHTML =
-        '<form class="platform-panel"><p class="eyebrow">你的保障，你來掌握</p><h1>私人保單資料庫</h1><p data-help></p><label>資料庫密碼<input data-password type="password" autocomplete="current-password" required minlength="12"></label><label data-repeat-label>再次輸入密碼<input data-repeat type="password" autocomplete="new-password" minlength="12"></label><label data-migration-label><input data-migration type="checkbox" style="width:auto">將這個裝置現有的保單加密，確認成功後移除舊的未加密資料。</label><button class="btn primary" type="submit">解鎖資料庫</button><p class="platform-status" role="status"></p><p class="platform-note">密碼只在這個裝置解密使用，不會傳給業務員。忘記密碼無法找回，請保留密碼與加密備份。網頁資料可能被系統清除，請定期備份。</p></form>';
+        '<form class="platform-panel"><p class="eyebrow">自己、家人與客戶的保障，都能整理</p><h1>保單健檢</h1><div data-role-choice><p>選擇這次的使用方式，之後可隨時切換。</p><div class="platform-role-grid"><button type="button" class="platform-role-card" data-use="family"><strong>我是一般用戶</strong><span>整理自己與家人的保單</span><small>拍照辨識、看懂保障與保費、查看缺口與理賠情境</small></button><button type="button" class="platform-role-card" data-use="advisor"><strong>我是業務員</strong><span>建立已授權的客戶資料庫</span><small>整理主約附約、盤點保障與需求、產生加密分享報告</small></button></div><p class="platform-note">兩種方式都免費建立合計 5 份健檢，每份可放多張保單。使用方式不會授予業務資格或訂閱權限。</p></div><div data-vault-fields hidden><h2 data-workspace-title></h2><button type="button" class="btn" data-change-role>切換使用方式</button><p data-help></p><label>資料庫密碼<input data-password type="password" autocomplete="current-password" required minlength="12"></label><label data-repeat-label>再次輸入密碼<input data-repeat type="password" autocomplete="new-password" minlength="12"></label><label data-migration-label><input data-migration type="checkbox" style="width:auto">將這個裝置現有的保單加密，確認成功後移除舊的未加密資料。</label><button class="btn primary" data-vault-submit type="submit">解鎖資料庫</button><p class="platform-note">保單先保存在此裝置並加密；本機整理不需要訂閱。會員與雲端服務可用時，再由你選擇是否登入與備份。</p></div><p class="platform-status" role="status"></p><p class="platform-note">資料庫密碼只在這個裝置解密使用，不會傳給業務員。忘記密碼無法找回，請保留密碼與加密備份。網頁資料可能被系統清除，請定期備份。</p></form>';
       document.body.append(gate);
       const form = gate.querySelector("form"),
         q = (s) => gate.querySelector(s),
         status = q("[role=status]");
+      let chosen = localStorage.getItem("policy-workspace-mode");
+      if (!["family", "advisor"].includes(chosen)) chosen = null;
+      function showChoice() {
+        q("[data-role-choice]").hidden = false;
+        q("[data-vault-fields]").hidden = true;
+      }
+      for (const button of gate.querySelectorAll("[data-use]")) button.onclick = () => {
+        chosen = button.dataset.use;
+        localStorage.setItem("policy-workspace-mode", chosen);
+        refresh();
+      };
+      q("[data-change-role]").onclick = showChoice;
       function refresh() {
+        const preference = localStorage.getItem("policy-workspace-mode");
+        chosen = ["family", "advisor"].includes(preference) ? preference : null;
         const exists = vault.exists(),
           legacy = localStorage.getItem(legacyKey);
         q("[data-help]").textContent = exists
@@ -21,10 +35,13 @@
           : "設定至少 12 個字元的密碼，保護你與家人的保障或客戶資料。";
         q("[data-repeat-label]").hidden = exists;
         q("[data-migration-label]").hidden = exists || !legacy;
-        q("button").textContent = exists ? "解鎖資料庫" : "建立加密資料庫";
+        q("[data-vault-submit]").textContent = exists ? "解鎖並開始使用" : "建立加密資料庫並開始使用";
+        q("[data-workspace-title]").textContent = chosen === "advisor" ? "業務員｜客戶保障管理" : "一般用戶｜自己與家人的保障";
+        q("[data-role-choice]").hidden = !!chosen;
+        q("[data-vault-fields]").hidden = !chosen;
         q("[data-repeat]").required = !exists;
         gate.hidden = false;
-        setTimeout(() => q("[data-password]").focus(), 0);
+        if (chosen) setTimeout(() => q("[data-password]").focus(), 0);
       }
       let last = Date.now(),
         hiddenAt = 0,
@@ -77,7 +94,11 @@
       };
       form.onsubmit = async (e) => {
         e.preventDefault();
-        const button = q("button");
+        if (!chosen || !q("[data-role-choice]").hidden) {
+          status.textContent = "請先選擇一般用戶或業務員的使用方式。";
+          return;
+        }
+        const button = q("[data-vault-submit]");
         button.disabled = true;
         status.textContent = "正在解鎖與檢查資料…";
         try {

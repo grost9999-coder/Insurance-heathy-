@@ -22,7 +22,7 @@ img{max-width:100%}
 .insurance-guide details{margin:14px 0;padding:12px;background:var(--card,#fff);border:1px solid var(--line);border-radius:10px}
 .insurance-guide summary{cursor:pointer;font-weight:600}.insurance-guide li{margin:12px 0}.insurance-guide a{color:var(--accent);text-decoration:underline}.insurance-guide input{width:100%;box-sizing:border-box}
 </style>
-<title>保單健檢</title>
+<title>保單健檢｜自己、家人與客戶的保障</title>
 <style>
 /* Layout: advisor desk. Client list is home; each client opens a report sheet with tabs. A separate locked reader (#view) opens a shared, encrypted report. */
 :root{
@@ -388,7 +388,7 @@ details[open]>summary{margin-bottom:12px}
       <label class="field">密碼<input id="lk-pw" type="password" autocomplete="off"></label>
       <div class="actions" style="margin:0"><button id="lk-go" class="btn primary" type="button">開啟報告</button></div>
       <p id="lk-st" class="status" role="status"></p>
-      <button id="lk-home" class="back" type="button">← 回到客戶管理</button>
+      <button id="lk-home" class="back" type="button">← 返回我的健檢</button>
     </div>
     <p class="note">解密在你的瀏覽器內完成，分享碼與密碼不會上傳。沒有密碼就無法看到內容。</p>
   </section>
@@ -396,7 +396,7 @@ details[open]>summary{margin-bottom:12px}
   <!-- 顧問首頁 -->
   <section id="v-home" hidden>
     <header class="bar-top">
-      <div><p class="eyebrow">客戶保單健檢</p><h1>保單健檢</h1></div>
+      <div><p class="eyebrow">自己、家人與客戶的保障</p><h1>保單健檢</h1></div>
       <p id="where" class="where"></p>
     </header>
     <div class="card"><h2>看懂保險</h2><p>保障什麼、怎麼理賠，用簡單例子一次看懂。</p><button class="btn primary" type="button" data-open-guide>開始了解</button></div>
@@ -413,7 +413,7 @@ details[open]>summary{margin-bottom:12px}
     <div class="actions">
       <button id="ex-add" class="btn" type="button">加入範例客戶</button>
       <button id="bk-out" class="btn" type="button">匯出備份</button>
-      <button id="go-view" class="btn" type="button">客戶檢視入口</button>
+      <button id="go-view" class="btn" type="button">開啟分享報告</button>
       <label class="btn" style="cursor:pointer">匯入備份<input id="bk-in" type="file" accept=".json,application/json" hidden></label>
     </div>
     <p id="bk-st" class="status" role="status"></p>
@@ -454,7 +454,7 @@ details[open]>summary{margin-bottom:12px}
           <label>每月生活費（元）<input id="a-living" type="number" inputmode="decimal" min="0" step="any"></label>
         </div>
         <details><summary>面談需求目標與年度預算（可分開確認）</summary><div class="assume"><label>年度可負擔保費（元）<input id="need-budget" type="number" min="0"></label><label>希望住院日額（元／日）<input id="need-hospital" type="number" min="0"></label><label>希望住院雜費限額（元）<input id="need-medical" type="number" min="0"></label><label>希望雜費及手術共用限額（元）<input id="need-combined" type="number" min="0"></label><label>希望癌症一次金（元）<input id="need-cancer" type="number" min="0"></label><label>年齡<input id="need-age" type="number" min="0" max="120"></label><label>職業／扶養責任／健康告知備註<textarea id="need-note" rows="2"></textarea></label></div><button class="btn" id="needs-confirm" type="button">確認需求與預算</button><p id="needs-status" role="status"></p></details>
-        <button id="assumptions-confirm" class="btn" type="button">確認以上估算假設</button><p id="a-note" class="note">先填客戶實際的收入與負擔，分數與缺口會立刻更新。</p>
+        <button id="assumptions-confirm" class="btn" type="button">確認以上估算假設</button><p id="a-note" class="note">填寫健檢對象實際的收入與負擔，確認後更新需求與缺口。</p>
       </div>
     </section>
 
@@ -539,9 +539,9 @@ details[open]>summary{margin-bottom:12px}
     </section>
 
     <section id="t-share" class="view" hidden>
-      <h2 style="margin-top:22px">加密分享給客戶</h2>
+      <h2 style="margin-top:22px">分享給家人或授權對象</h2>
       <div class="card">
-        <p>把這位客戶的報告加密成一段分享碼。客戶用密碼才能解開，沒有密碼的人只會看到一串亂碼。</p>
+        <p>將這份健檢報告加密成分享碼，交給你指定的家人、客戶或業務員。對方需要密碼才能解開，請先確認分享範圍。</p>
         <div class="addform">
           <label>設定密碼（至少 8 個字元）<input id="sh-pw" type="text" autocomplete="off" spellcheck="false"></label>
         </div>
@@ -554,12 +554,12 @@ details[open]>summary{margin-bottom:12px}
             <button id="sh-copy" class="btn" type="button">複製分享碼</button>
             <button id="sh-save" class="btn" type="button">儲存成檔案</button>
           </div>
-          <p class="note">傳給客戶的說明（密碼請用另一個管道傳）：</p>
+          <p class="note">傳給收件人的說明（密碼請用另一個管道傳）：</p>
           <div id="sh-msg" class="msg"></div>
           <div class="actions"><button id="sh-copymsg" class="btn" type="button">複製說明</button></div>
         </div>
       </div>
-      <p class="note">分享碼是產生當下的資料快照，之後修改保單要重新產生。客戶開啟這個 app 或網頁的「客戶檢視」畫面，貼上分享碼與密碼即可。客戶端的資料不會寫回你的客戶清單。</p>
+      <p class="note">分享碼是產生當下的資料快照，之後修改保單要重新產生。收件人開啟這個 App 或網頁的「開啟分享報告」，貼上分享碼與密碼即可。對方的操作不會修改你的原始健檢資料。</p>
     </section>
   </section>
 
@@ -1357,7 +1357,7 @@ function refreshPolHead(p){
   a.querySelector('.meta').textContent=metaOf(p);
 }
 function renderPolicies(c){
-  $('#pol-list').innerHTML=c.policies.length?c.policies.map(polHTML).join(''):(RO?'':'<div class="empty" style="margin-top:14px">這位客戶還沒有保單。</div>');
+  $('#pol-list').innerHTML=c.policies.length?c.policies.map(polHTML).join(''):(RO?'':'<div class="empty" style="margin-top:14px">這份健檢還沒有保單。</div>');
 }
 
 function niceStep(x){ const k=[10,20,25,50,100,200,250,500,1000,2000,5000]; return k.find(v=>v>=x)||5000; }
@@ -1403,20 +1403,20 @@ function renderAdvisorReview(c){
  const hosts=[$('#advisor-review'),$('#gap-advisor-review')];if(!window.PolicyReview){hosts.forEach(h=>h.textContent='健檢引擎未載入，請重新開啟 App 或更新版本；保單資料仍保留。');return;}const host=hosts[0],report=PolicyReview.build(c);
  const amt=f=>f.known.length?nf(f.total)+' '+esc(f.unit)+(f.missing?'（另 '+f.missing+' 張待確認）':''):'待確認';
  const badge=s=>s==='空白'?'🔴 空白':s==='不足'?'🟠 不足':s==='有保障'?'🟢 有保障':'🟡 '+s;
- const summary='<h3>客戶保單總表</h3><p class="note">空白 '+report.summaryCounts['空白']+' 項、不足 '+report.summaryCounts['不足']+' 項、有保障 '+report.summaryCounts['有保障']+' 項、待確認 '+(report.summaryCounts['待確認']+report.summaryCounts['部分待確認'])+' 項。一看就知道缺什麼：先補空白，再補不足，待確認先補資料。</p><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">保障項目</th><th style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">現有金額</th><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">狀態</th><th style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">缺口</th></tr></thead><tbody>'+report.summary.map(s=>'<tr><td style="padding:6px;border-bottom:1px solid var(--line)">'+esc(s.name)+'</td><td style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">'+(s.total===null?'待確認':nf(s.total)+' '+esc(s.unit))+'</td><td style="padding:6px;border-bottom:1px solid var(--line)">'+badge(s.status)+'</td><td style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">'+(s.gap?nf(s.gap)+' 元':'—')+'</td></tr>').join('')+'</tbody></table>';
+ const summary='<h3>保障內容總表</h3><p class="note">空白 '+report.summaryCounts['空白']+' 項、不足 '+report.summaryCounts['不足']+' 項、有保障 '+report.summaryCounts['有保障']+' 項、待確認 '+(report.summaryCounts['待確認']+report.summaryCounts['部分待確認'])+' 項。一看就知道缺什麼：先補空白，再補不足，待確認先補資料。</p><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">保障項目</th><th style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">現有金額</th><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">狀態</th><th style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">缺口</th></tr></thead><tbody>'+report.summary.map(s=>'<tr><td style="padding:6px;border-bottom:1px solid var(--line)">'+esc(s.name)+'</td><td style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">'+(s.total===null?'待確認':nf(s.total)+' '+esc(s.unit))+'</td><td style="padding:6px;border-bottom:1px solid var(--line)">'+badge(s.status)+'</td><td style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">'+(s.gap?nf(s.gap)+' 元':'—')+'</td></tr>').join('')+'</tbody></table>';
  const overview=report.overview.map(f=>'<li><b>'+esc(f.name)+'</b>：'+amt(f)+(f.known.length?'<details><summary>資料來源</summary>'+f.known.map(x=>'<p>'+esc(x.company)+' · '+esc(x.policyNo)+' · '+esc(x.value.join('～'))+'</p>').join('')+'</details>':'')+'</li>').join('');
- const needs=report.needs.length?'<h3>客戶需求整理</h3><ul>'+report.needs.map(n=>'<li><b>'+esc(n.title)+'</b>：需求估算 '+nf(n.target)+' 元'+(n.current!==null?'，現有 '+nf(n.current)+' 元，缺口 '+nf(n.gap)+' 元':'，現有保障待確認')+'<p class="note">'+esc(n.basis)+'</p></li>').join('')+'</ul>':'<h3>客戶需求整理</h3><p>先在「估算假設」填入收入、負債與家庭責任年數並確認，才能換算需求與缺口金額。</p>';
+ const needs=report.needs.length?'<h3>保障需求整理</h3><ul>'+report.needs.map(n=>'<li><b>'+esc(n.title)+'</b>：需求估算 '+nf(n.target)+' 元'+(n.current!==null?'，現有 '+nf(n.current)+' 元，缺口 '+nf(n.gap)+' 元':'，現有保障待確認')+'<p class="note">'+esc(n.basis)+'</p></li>').join('')+'</ul>':'<h3>保障需求整理</h3><p>先在「估算假設」填入收入、負債與家庭責任年數並確認，才能換算需求與缺口金額。</p>';
  const upsell='<h3>缺口與加保方向</h3>'+(report.upsell.length?'<ol>'+report.upsell.map(u=>'<li><b>'+esc(u.title)+'</b>'+(u.gap?' · 估算缺口 '+nf(u.gap)+' 元':'')+'<p>'+esc(u.direction)+'</p><p class="note">說明重點：'+esc(u.talk)+' 加保前確認健康告知、職業、既有保障與可負擔保費。</p></li>').join('')+'</ol>':'<p>目前資料不足以產生具體加保方向；先補齊缺漏保障及確認需求假設。</p>');
  const terms=report.terms.length?'<h3>條款整理（依險種）</h3><p class="note">金額依條款給付結構自動判斷並標示出處；查無給付結構者維持待確認。以下核對重點只依名稱提示方向。</p>'+report.terms.map(r=>'<p><b>'+esc(r.company)+' · '+esc(r.name)+'</b>'+(r.main?'（主約）':'（附約）')+'<br>'+esc([r.policyNo,r.code?'代號 '+r.code:'',r.listedAmount?'表列保額／計劃 '+r.listedAmount:'',r.premium!=null?'每期保費 '+nf(r.premium)+' 元':'保費待補'].filter(Boolean).join(' · '))+(r.termsUrl?'<br><a href="'+esc(r.termsUrl)+'" target="_blank" rel="noopener">開啟條款／給付表</a>':'')+(r.detailUrl?'<br><a href="'+esc(r.detailUrl)+'" target="_blank" rel="noopener">保發中心商品詳細頁（條款與給付表）</a>':'')+(!r.termsUrl&&!r.detailUrl?'<br><span class="note">條款未配對，待補</span>':'')+'<br><span class="note">核對：'+esc(r.focus)+'</span></p>').join(''):'';
  const claim=report.claimCases.length?'<h3>條件式理賠金額比較（依已確認金額）</h3>'+report.claimCases.map(x=>'<section><h4>'+esc(x.title)+'</h4><p>對應保障：'+esc(x.coverage)+'，情境金額比較為 <b>'+nf(x.estimate)+' 元</b>。'+esc(x.note)+'。實際依條款、給付條件與保險公司認定。</p></section>').join(''):'';
  const risk=report.riskCases.length?'<h3>賠很少／可能不賠案例</h3>'+report.riskCases.map(x=>'<section><h4>'+esc(x.title)+'</h4><p>'+esc(x.why)+'</p><p class="note">業務員核對：'+esc(x.check)+'</p></section>').join(''):'';
  const facts=report.facts.filter(f=>f.known.length).map(f=>'<li>'+esc(f.name)+'：'+nf(f.total)+' '+esc(f.unit)+(f.missing?'（另 '+f.missing+' 張待確認）':'')+'<details><summary>資料來源</summary>'+f.known.map(p=>'<p>'+esc(p.company)+' · '+esc(p.policyNo)+' · '+esc(p.value.join('～'))+'</p>').join('')+'</details></li>').join('');
- host.innerHTML='<p class="note">健檢報告 4.0</p><h3>保單健檢重點</h3><p>已建檔 '+report.policyCount+' 張，辨識到 '+report.extractedRiders.length+' 項險種、'+report.knownAmountCount+' 項給付金額。表列金額合計供盤點，各保單限額與給付條件須分別核對，不代表可同時全額申領。</p>'+summary+'<details><summary>完整保障總覽</summary><ul>'+overview+'</ul></details>'+needs+(report.scenarios.length?'<button class="btn" type="button" data-review-cases-jump>查看 '+report.scenarios.length+' 個理賠情境案例</button>':'')+(facts?'<ul>'+facts+'</ul>':'<p><b>已匯入基本資料，但條款給付結構尚未查證這些商品。</b>金額維持待確認、不推估；請核對商品名稱與表列保額／計劃，或於條款資料補齊後自動判斷。</p>')+(report.extractedRiders.length?'<details open><summary>已辨識的保單內容</summary>'+report.extractedRiders.map(r=>'<p><b>'+esc(r.company)+' · '+esc(r.name)+'</b><br>'+esc([r.policyNo,r.code,r.listedAmount?'表列保額／計劃 '+r.listedAmount:'',r.premium!=null?'每期保費 '+nf(r.premium)+' 元':'保費待補'].filter(Boolean).join(' · '))+'</p>').join('')+'</details>':'')+(!RO&&report.policyCount?'<div class="actions"><button class="btn" type="button" data-review-terms>整理此保單條款</button><button class="btn" type="button" data-review-photo>追加給付明細（選用）</button><button class="btn" type="button" data-review-edit>檢視並補正這些保單</button></div>':'')+(report.reviewPoints.length?'<h3>依險種名稱整理的核對重點</h3><p>以下只依名稱提示核對方向，尚未確認各項給付。</p><ul>'+report.reviewPoints.map(r=>'<li><b>'+esc(r.company)+' · '+esc(r.name)+'</b><p>'+esc(r.focus)+'</p></li>').join('')+'</ul>':'')+'<h3>需求目標與保費預算</h3>'+(report.needGaps.length?'<ul>'+report.needGaps.map(g=>'<li>'+esc(g.title)+'：需求 '+nf(g.target)+' 元；'+(g.gap===null?'已讀 '+nf(g.current)+' 元，另 '+g.missing+' 張待確認，暫不認定缺口':'現有 '+nf(g.current)+' 元，差額 '+nf(g.gap)+' 元')+'</li>').join('')+'</ul>':'<p>尚未確認各項需求目標。請在下方「面談需求目標與年度預算」填寫並確認。</p>')+(report.needsProfile?'<p>客戶背景：'+(report.needsProfile.age!=null?'年齡 '+nf(report.needsProfile.age)+' 歲；':'')+esc(report.needsProfile.note||'其他背景尚未補充')+'</p>':'')+'<p>年度預算：'+(report.budget===null?'待確認':nf(report.budget)+' 元')+'；目前年繳保費：'+(report.annualPremium===null?'待補':nf(report.annualPremium)+' 元')+(report.budgetRemaining!==null?'；'+(report.budgetRemaining<0?'已超出預算 '+nf(-report.budgetRemaining):'預算餘額 '+nf(report.budgetRemaining))+' 元':'')+'</p>'+'<h3>加保方向與待補資料</h3>'+(report.recommendations.length?'<ul>'+report.recommendations.map(r=>'<li><b>'+esc(r.title)+'</b>'+(r.gap!==null?' · 估算缺口 '+nf(r.gap)+' 元':'')+'<p>'+esc(r.reason)+'。'+esc(r.action)+'</p></li>').join('')+'</ul>':'<p>目前資料不足以產生具體加保額度；先補齊缺漏保障及確認需求假設。</p>')+'<p>'+esc(report.next)+'</p>'+(report.missing.length?'<p>待補：'+esc(report.missing.join('、'))+'</p>':'')+'<details><summary>商品目錄與保發中心來源</summary>'+terms+'</details>'+'<section data-review-cases>'+claim+risk+'<h3>可能給付／可能不給付的情境案例</h3><p>以下為討論情境，會列出已取得的條文；未取得條款時保留待核對，不代表實際理賠結論。未查得保障不等於沒有保障。</p>'+report.scenarios.map(x=>'<section><h4>'+esc(x.title)+'</h4><p>'+esc(x.verdict)+'</p>'+(x.illustration?'<p><b>條件式試算：'+nf(x.illustration.daily)+' 元／日 × '+x.illustration.days+' 天 = '+nf(x.illustration.total)+' 元</b><br>'+esc(x.illustration.label)+'</p>':'')+'<p>可能給付條件：'+esc(x.possible)+'</p><p>可能不給付條件：'+esc(x.notCovered)+'</p><p>本次對應資料：'+(x.sources.length?x.sources.map(p=>esc(p.company)+' · '+esc(p.policyNo)).join('、'):'尚未讀到此類保障，無法判定有無承保')+'</p>'+(x.terms?.length?'<details><summary>這張保單的條文依據（'+x.terms.length+' 份來源）</summary>'+x.terms.map(t=>'<p><b>'+esc(t.product)+' · '+esc(t.version)+(t.plan?' · 計劃 '+esc(t.plan):'')+'</b><br>來源：'+esc(t.source)+'</p>'+t.clauses.map(c=>'<blockquote>'+esc(c.document||'')+' 第 '+c.page+' 頁 · '+esc(c.article)+'：'+esc(c.text)+(c.truncated?'（摘錄已截斷，須檢視原文）':'')+'</blockquote>').join('')).join('')+'</details>':'')+'<p>須核對：'+esc(x.checks.join('、'))+'</p></section>').join('')+'</section>';
+ host.innerHTML='<p class="note">健檢報告 4.0</p><h3>保單健檢重點</h3><p>已建檔 '+report.policyCount+' 張，辨識到 '+report.extractedRiders.length+' 項險種、'+report.knownAmountCount+' 項給付金額。表列金額合計供盤點，各保單限額與給付條件須分別核對，不代表可同時全額申領。</p>'+summary+'<details><summary>完整保障總覽</summary><ul>'+overview+'</ul></details>'+needs+(report.scenarios.length?'<button class="btn" type="button" data-review-cases-jump>查看 '+report.scenarios.length+' 個理賠情境案例</button>':'')+(facts?'<ul>'+facts+'</ul>':'<p><b>已匯入基本資料，但條款給付結構尚未查證這些商品。</b>金額維持待確認、不推估；請核對商品名稱與表列保額／計劃，或於條款資料補齊後自動判斷。</p>')+(report.extractedRiders.length?'<details open><summary>已辨識的保單內容</summary>'+report.extractedRiders.map(r=>'<p><b>'+esc(r.company)+' · '+esc(r.name)+'</b><br>'+esc([r.policyNo,r.code,r.listedAmount?'表列保額／計劃 '+r.listedAmount:'',r.premium!=null?'每期保費 '+nf(r.premium)+' 元':'保費待補'].filter(Boolean).join(' · '))+'</p>').join('')+'</details>':'')+(!RO&&report.policyCount?'<div class="actions"><button class="btn" type="button" data-review-terms>整理此保單條款</button><button class="btn" type="button" data-review-photo>追加給付明細（選用）</button><button class="btn" type="button" data-review-edit>檢視並補正這些保單</button></div>':'')+(report.reviewPoints.length?'<h3>依險種名稱整理的核對重點</h3><p>以下只依名稱提示核對方向，尚未確認各項給付。</p><ul>'+report.reviewPoints.map(r=>'<li><b>'+esc(r.company)+' · '+esc(r.name)+'</b><p>'+esc(r.focus)+'</p></li>').join('')+'</ul>':'')+'<h3>需求目標與保費預算</h3>'+(report.needGaps.length?'<ul>'+report.needGaps.map(g=>'<li>'+esc(g.title)+'：需求 '+nf(g.target)+' 元；'+(g.gap===null?'已讀 '+nf(g.current)+' 元，另 '+g.missing+' 張待確認，暫不認定缺口':'現有 '+nf(g.current)+' 元，差額 '+nf(g.gap)+' 元')+'</li>').join('')+'</ul>':'<p>尚未確認各項需求目標。請在下方「面談需求目標與年度預算」填寫並確認。</p>')+(report.needsProfile?'<p>健檢對象背景：'+(report.needsProfile.age!=null?'年齡 '+nf(report.needsProfile.age)+' 歲；':'')+esc(report.needsProfile.note||'其他背景尚未補充')+'</p>':'')+'<p>年度預算：'+(report.budget===null?'待確認':nf(report.budget)+' 元')+'；目前年繳保費：'+(report.annualPremium===null?'待補':nf(report.annualPremium)+' 元')+(report.budgetRemaining!==null?'；'+(report.budgetRemaining<0?'已超出預算 '+nf(-report.budgetRemaining):'預算餘額 '+nf(report.budgetRemaining))+' 元':'')+'</p>'+'<h3>加保方向與待補資料</h3>'+(report.recommendations.length?'<ul>'+report.recommendations.map(r=>'<li><b>'+esc(r.title)+'</b>'+(r.gap!==null?' · 估算缺口 '+nf(r.gap)+' 元':'')+'<p>'+esc(r.reason)+'。'+esc(r.action)+'</p></li>').join('')+'</ul>':'<p>目前資料不足以產生具體加保額度；先補齊缺漏保障及確認需求假設。</p>')+'<p>'+esc(report.next)+'</p>'+(report.missing.length?'<p>待補：'+esc(report.missing.join('、'))+'</p>':'')+'<details><summary>商品目錄與保發中心來源</summary>'+terms+'</details>'+'<section data-review-cases>'+claim+risk+'<h3>可能給付／可能不給付的情境案例</h3><p>以下為討論情境，會列出已取得的條文；未取得條款時保留待核對，不代表實際理賠結論。未查得保障不等於沒有保障。</p>'+report.scenarios.map(x=>'<section><h4>'+esc(x.title)+'</h4><p>'+esc(x.verdict)+'</p>'+(x.illustration?'<p><b>條件式試算：'+nf(x.illustration.daily)+' 元／日 × '+x.illustration.days+' 天 = '+nf(x.illustration.total)+' 元</b><br>'+esc(x.illustration.label)+'</p>':'')+'<p>可能給付條件：'+esc(x.possible)+'</p><p>可能不給付條件：'+esc(x.notCovered)+'</p><p>本次對應資料：'+(x.sources.length?x.sources.map(p=>esc(p.company)+' · '+esc(p.policyNo)).join('、'):'尚未讀到此類保障，無法判定有無承保')+'</p>'+(x.terms?.length?'<details><summary>這張保單的條文依據（'+x.terms.length+' 份來源）</summary>'+x.terms.map(t=>'<p><b>'+esc(t.product)+' · '+esc(t.version)+(t.plan?' · 計劃 '+esc(t.plan):'')+'</b><br>來源：'+esc(t.source)+'</p>'+t.clauses.map(c=>'<blockquote>'+esc(c.document||'')+' 第 '+c.page+' 頁 · '+esc(c.article)+'：'+esc(c.text)+(c.truncated?'（摘錄已截斷，須檢視原文）':'')+'</blockquote>').join('')).join('')+'</details>':'')+'<p>須核對：'+esc(x.checks.join('、'))+'</p></section>').join('')+'</section>';
  hosts[1].innerHTML=host.innerHTML;
 }
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-review-photo],[data-review-edit],[data-review-cases-jump],[data-review-terms]');if(!b||!CL)return;if(b.hasAttribute('data-review-cases-jump')){b.closest('.card')?.querySelector('[data-review-cases]')?.scrollIntoView?.({block:'start'});return;}if(RO)return;showTab('policies');if(b.hasAttribute('data-review-terms')){$('#terms-panel').open=true;$('#terms-panel').scrollIntoView?.({block:'start'});return;}if(b.hasAttribute('data-review-photo')){$('#ref').scrollIntoView?.({block:'start'});}else{CL.policies.forEach(p=>OPEN.add(p.id));renderPolicies(CL);$('#pol-list').scrollIntoView?.({block:'start'});}});
-function renderNeeds(c){for(const key of ['budget','hospital','medical','combined','cancer','age','note']){const el=$('#need-'+key);if(document.activeElement!==el)el.value=c.needs?.[key]??'';}$('#needs-status').textContent=c.needs?.confirmed?'需求已確認；修改後請再確認。':'請依客戶實際需求填寫，未填項目不預設金額。';}
+function renderNeeds(c){for(const key of ['budget','hospital','medical','combined','cancer','age','note']){const el=$('#need-'+key);if(document.activeElement!==el)el.value=c.needs?.[key]??'';}$('#needs-status').textContent=c.needs?.confirmed?'需求已確認；修改後請再確認。':'請依健檢對象的實際需求填寫，未填項目不預設金額。';}
 for(const key of ['budget','hospital','medical','combined','cancer','age','note'])$('#need-'+key).addEventListener('input',()=>{if(CL&&!RO){const raw=$('#need-'+key).value;CL.needs={...(CL.needs||{}),[key]:key==='note'?raw:(raw===''?null:Number(raw)),confirmed:false};Store.save(CL);$('#needs-status').textContent='需求已修改，請再確認。';}});
 $('#needs-confirm').addEventListener('click',async()=>{if(!CL||RO)return;const c=CL,previous=c.needs,next={confirmed:true};for(const key of ['budget','hospital','medical','combined','cancer','age']){const value=$('#need-'+key).value;next[key]=value===''?null:Number(value);if(next[key]!==null&&(!Number.isFinite(next[key])||next[key]<0||(key==='age'&&next[key]>120)))return $('#needs-status').textContent='請輸入有效的需求金額與年齡。';}next.note=$('#need-note').value.trim();c.needs=next;let ok;try{ok=await Store.save(c,true);}catch{ok=false;}if(ok===false){c.needs=previous;return $('#needs-status').textContent='儲存失敗，請重試。';}if(CL===c)updateWs();});
 function updateWs(){
@@ -1475,7 +1475,7 @@ function openClient(c,ro){
   $('#tab-share').hidden=RO;$('#needs-confirm').hidden=RO;for(const key of ['budget','hospital','medical','combined','cancer','age','note'])$('#need-'+key).disabled=RO;
   $('#ref').hidden=RO;$('#terms-panel').hidden=RO; $('#addbox').hidden=RO; $('#del-client').hidden=RO; $('#nt-edit').hidden=RO; $('#save-now').hidden=RO; $('#saved').hidden=RO;
   $('#nm').value=c.name||''; $('#nt').value=c.note||''; $('#saved').textContent='變更會自動儲存'; $('#nm-show').textContent=(c.name||'')+' 的保單健檢';
-  $('#a-note').textContent=RO?'可以調整這些數字，看缺口如何變化。調整只在這個畫面有效，不會儲存。':'先填客戶實際的收入與負擔，分數與缺口會立刻更新。';
+  $('#a-note').textContent=RO?'可以調整這些數字，看缺口如何變化。調整只在這個畫面有效，不會儲存。':'填寫健檢對象實際的收入與負擔，確認後更新需求與缺口。';
   [['income','#a-income'],['debt','#a-debt'],['years','#a-years'],['room','#a-room'],['living','#a-living']].forEach(([k,sel])=>{ $(sel).value=c.assume[k]; });
   OPEN.clear(); clearRef(); resetShare();
   renderPolicies(c); updateWs(); showTab('overview');
@@ -1516,7 +1516,7 @@ $('#nm').addEventListener('input',e=>{ if(!CL||RO) return; CL.name=e.target.valu
   $(sel).addEventListener('input',e=>{ if(!CL) return; CL.assumptionsConfirmed=false;CL.assume[k]=e.target.value===''?null:Math.max(0,Number(e.target.value)||0); if(!RO) Store.save(CL); updateWs(); });
 });
 $('#del-client').addEventListener('click',e=>{
-  arm(e.currentTarget,'再按一次刪除這位客戶',()=>{ Store.remove(CL); goHome(); });
+  arm(e.currentTarget,'再按一次刪除此健檢',()=>{ Store.remove(CL); goHome(); });
 });
 
 $('#assumptions-confirm').addEventListener('click',()=>{
@@ -2008,7 +2008,7 @@ $('#sh-go').addEventListener('click',async()=>{
     $('#sh-code').value=code; $('#sh-out').hidden=false;
     $('#sh-msg').textContent=
       (CL.name?CL.name+' 您好，':'您好，')+'這是您的保單健檢報告。\n\n'+
-      '1. 開啟保單健檢，進入「客戶檢視」畫面（網址後面加 #view）\n'+
+      '1. 開啟保單健檢，進入「開啟分享報告」畫面（網址後面加 #view）\n'+
       '2. 貼上下面的分享碼，或選擇我傳給您的檔案\n'+
       '3. 輸入我另外告訴您的密碼\n\n'+code;
     st.textContent='已產生。分享碼只有搭配密碼才能開啟。';

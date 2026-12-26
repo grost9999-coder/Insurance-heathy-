@@ -53,9 +53,10 @@ async function app(seed) {
   );
   await pause();
   const q = (s) => w.document.querySelector(s);
-  return { dom, w, q };
+  return { dom, w, q, seed };
 }
-async function unlock(a) {
+async function unlock(a, mode = a.seed ? "advisor" : "family") {
+  a.q(`[data-use="${mode}"]`).click();
   a.q("[data-password]").value = "Synthetic-test-passphrase-123";
   a.q("[data-repeat]").value = "Synthetic-test-passphrase-123";
   a.q("[data-migration]").checked = true;
@@ -83,7 +84,7 @@ test("real bootstrap requires vault, migrates old records, separates family/cust
     );
     assert.match(a.q("#clist").textContent, /合成測試舊客戶/);
     const buttons = [...a.q(".platform-toolbar").querySelectorAll("button")];
-    buttons.find((b) => b.textContent === "我與家人的保障").click();
+    buttons.find((b) => b.dataset.workspace === "family").click();
     assert.doesNotMatch(a.q("#clist").textContent, /合成測試舊客戶/);
     for (let i = 0; i < 4; i++) {
       a.q("#newc-name").value = "合成測試家人" + i;
@@ -101,7 +102,7 @@ test("real bootstrap requires vault, migrates old records, separates family/cust
     assert.equal(a.w.__platformTest.Store.clients.length, 5);
     assert.match(a.q(".platform-note[role=status]").textContent, /上限/);
     assert.equal(a.q("#clist").querySelectorAll(".crow").length, 4);
-    buttons.find((b) => b.textContent === "我的客戶資料庫").click();
+    buttons.find((b) => b.dataset.workspace === "advisor").click();
     assert.equal(a.q("#clist").querySelectorAll(".crow").length, 1);
     await a.w.__platformTest.Store.persistVault();
     assert.doesNotMatch(
@@ -121,7 +122,7 @@ test("advisor mode requires customer consent; password change checks current pas
   try {
     await unlock(a);
     [...a.q(".platform-toolbar").querySelectorAll("button")]
-      .find((b) => b.textContent === "我的客戶資料庫")
+      .find((b) => b.dataset.workspace === "advisor")
       .click();
     a.q("#newc-name").value = "合成測試客戶";
     a.q("#newc").dispatchEvent(
@@ -309,5 +310,38 @@ test("automatic region lookup processes coordinates locally and requests only th
     );
   } finally {
     a.dom.window.close();
+  }
+});
+
+test("first-time visitors can select either audience without membership or subscription", async () => {
+  for (const mode of ["family", "advisor"]) {
+    const a = await app();
+    try {
+      assert.equal(a.q("[data-role-choice]").hidden, false);
+      assert.match(a.q("[data-use=family]").textContent, /一般用戶/);
+      assert.match(a.q("[data-use=advisor]").textContent, /業務員/);
+      a.q("[data-use=family]").click();
+      a.q("[data-change-role]").click();
+      assert.equal(a.q("[data-role-choice]").hidden, false);
+      await unlock(a, mode);
+      assert.equal(a.q(`[data-workspace="${mode}"]`).getAttribute("aria-pressed"), "true");
+      assert.match(a.q(".platform-introduction").textContent, mode === "family" ? /自己與家人/ : /客戶的保障/);
+      const consent = a.q("#newc input[type=checkbox]");
+      assert.equal(consent.parentNode.hidden, mode === "family");
+      if (mode === "advisor") consent.checked = true;
+      a.q("#newc-name").value = "合成雙入口測試";
+      a.q("#newc").dispatchEvent(new a.w.Event("submit", {cancelable:true,bubbles:true}));
+      await waitFor(() => !a.q("#v-ws").hidden);
+      assert.equal(a.w.__platformTest.Store.clients.length, 1);
+      assert.equal(a.w.__platformTest.Store.clients[0].workspace, mode);
+      assert.equal(a.q("dialog[open]"), null);
+      assert.equal(a.w.localStorage.getItem("policy-workspace-mode"), mode);
+      assert.equal(a.w.localStorage.getItem("subscription"), null);
+      a.q("#back").click();
+      const other = mode === "family" ? "advisor" : "family";
+      a.q(`[data-workspace="${other}"]`).click();
+      assert.equal(a.w.localStorage.getItem("policy-workspace-mode"), other);
+      assert.equal(a.q("#clist").querySelectorAll(".crow").length, 0);
+    } finally { a.dom.window.close(); }
   }
 });

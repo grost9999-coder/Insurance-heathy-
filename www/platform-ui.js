@@ -83,8 +83,7 @@
   root.PolicyPlatformUI = {
     mount({ vault, getClients, render, closeClient }) {
       let workspace =
-          localStorage.getItem("policy-workspace-mode") ||
-          (getClients().length ? "advisor" : "family"),
+          localStorage.getItem("policy-workspace-mode") || "family",
         api = null,
         ent = null,
         dialog = null,
@@ -97,26 +96,41 @@
       const quota = text("p", "", "platform-note");
       quota.setAttribute("role", "status");
       toolbar.after(quota);
+      const introduction = text("section", "", "platform-introduction");
+      const introTitle = text("h2", ""), introDescription = text("p", "");
+      const start = btn("", () => {
+        document.querySelector("#newc").scrollIntoView?.({ behavior: "smooth", block: "center" });
+        document.querySelector("#newc-name").focus();
+      });
+      start.classList.add("primary");
+      introduction.append(introTitle, introDescription, start);
+      quota.after(introduction);
       const consent = check(
         document.querySelector("#newc"),
         "我已取得這位客戶同意，為其建立並保存保單資料",
       );
       consent.parentNode.hidden = workspace !== "advisor";
       const modeButtons = [];
+      const modeChooser = text("nav", "", "platform-role-grid");
+      modeChooser.setAttribute("aria-label", "切換一般用戶或業務員使用方式");
+      toolbar.append(modeChooser);
       for (const [key, label] of [
-        ["family", "我與家人的保障"],
-        ["advisor", "我的客戶資料庫"],
+        ["family", "一般用戶｜自己與家人"],
+        ["advisor", "業務員｜客戶資料庫"],
       ]) {
         const b = btn(label, () => {
           workspace = key;
           localStorage.setItem("policy-workspace-mode", key);
           consent.checked = false;
+          dialog?.close();
           applyLabels();
           render();
         });
         b.setAttribute("aria-pressed", String(workspace === key));
+        b.dataset.workspace = key;
+        b.classList.add("platform-role-card");
         modeButtons.push([key, b]);
-        toolbar.append(b);
+        modeChooser.append(b);
       }
       const community = btn("問答・業務名錄・私訊", () => openPlatform());
       toolbar.append(
@@ -126,6 +140,12 @@
       );
       function applyLabels() {
         const family = workspace === "family";
+        introTitle.textContent = family ? "自己與家人的保障，一起看懂" : "客戶的保障與需求，一次整理";
+        introDescription.textContent = family
+          ? "新增本人或家人，再拍照或上傳保單；核對辨識結果後，查看保障內容、保費、待補資料與理賠情境。"
+          : "取得客戶同意後建立健檢，拍照整理主約與附約，盤點保費與需求，並產生加密分享報告。";
+        start.textContent = family ? "新增本人或家人的健檢" : "建立客戶保單健檢";
+        community.textContent = family ? "會員・保險問答・找業務員" : "會員・問答與業務服務";
         home.querySelector(".eyebrow").textContent = family
           ? "我與家人的保障"
           : "客戶保單資料庫";
@@ -147,6 +167,8 @@
           workspace === "family" ? "本人或家人姓名" : "客戶姓名";
         document.querySelector("#q").placeholder =
           workspace === "family" ? "搜尋家庭成員" : "搜尋客戶姓名";
+        document.querySelector("#q").setAttribute("aria-label", family ? "搜尋家庭成員" : "搜尋客戶姓名");
+        document.querySelector("#del-client").textContent = family ? "刪除此成員的健檢" : "刪除此客戶的健檢";
         document.querySelector("#back").textContent =
           workspace === "family" ? "← 全部家人" : "← 全部客戶";
       }
@@ -193,7 +215,7 @@
         content.append(
           text(
             "p",
-            "保單管理免費，每個帳號最多 5 份健檢。業務訂閱並通過資格查核後，才可回覆問答、列入地區名錄及接收新私訊。",
+            "一般用戶與業務員都能免費管理保單，自己、家人與客戶合計最多 5 份健檢，每份可包含多張保單。一般用戶可發問並主動聯絡業務；業務需訂閱並通過資格查核，才能回覆問答、列入地區名錄及接收新私訊。",
             "platform-note",
           ),
         );
@@ -299,7 +321,7 @@
           text("p", "已登入：" + api.user.email),
           text(
             "p",
-            ent.staff ? "管理員" : ent.paid ? "已核驗訂閱業務" : "免費會員",
+            ent.staff ? "管理員" : ent.paid ? "已核驗訂閱業務" : workspace === "family" ? "一般用戶｜免費會員" : "業務工作台｜免費會員",
             "platform-badge",
           ),
         );
@@ -681,7 +703,11 @@
             }),
           ),
         );
-        host.append(
+        const profileDetails = document.createElement("details"), profileHost = document.createElement("div");
+        profileDetails.append(text("summary", "業務員選用：公開名片與服務地區"), profileHost);
+        profileDetails.open = workspace === "advisor";
+        host.append(profileDetails);
+        profileHost.append(
           text("h3", "業務公開名片"),
           text(
             "p",
@@ -691,22 +717,22 @@
         );
         const profile = await api.profile();
         const name = field(
-            host,
+            profileHost,
             "公開顯示名稱",
             "text",
             profile?.display_name || "",
           ),
-          serviceRegion = regions(host, "公開服務縣市"),
+          serviceRegion = regions(profileHost, "公開服務縣市"),
           bio = field(
-            host,
+            profileHost,
             "專業介紹（不填客戶資料或聯絡方式）",
             "textarea",
             profile?.bio || "",
           ),
-          listed = check(host, "我同意在符合資格時公開此名片與服務縣市。");
+          listed = check(profileHost, "我同意在符合資格時公開此名片與服務縣市。");
         serviceRegion.value = profile?.region || "";
         listed.checked = profile?.listed === true;
-        host.append(
+        profileHost.append(
           btn("儲存名片", () =>
             safe(status, async () => {
               await api.saveProfile({
@@ -919,7 +945,7 @@
           quota.textContent =
             "免費健檢資料 " +
             n +
-            " / 5 份 · 一份可包含多張保單" +
+            " / 5 份 · 自己、家人與客戶共用額度；一份可包含多張保單" +
             (n > 5 ? "；原有資料保留，暫停新增" : "");
         },
         canCreate: (n) => {
@@ -942,6 +968,7 @@
           accountOwner = null;
           toolbar.remove();
           quota.remove();
+          introduction.remove();
         },
       };
     },

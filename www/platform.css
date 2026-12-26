@@ -68,7 +68,7 @@
   display: none;
 }
 .vault-screen .platform-panel {
-  width: min(100%, 470px);
+  width: min(100%, 720px);
   box-sizing: border-box;
 }
 .vault-screen p {
@@ -106,3 +106,14 @@ dialog.platform-panel {
   overflow-y: auto;
   overflow-wrap: anywhere;
 }
+
+.platform-role-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; }
+.platform-role-card { box-sizing: border-box; min-height: 64px; padding: 18px; border: 1px solid #adc7c1; border-radius: 18px; background: #f6fbf9; color: #163e38; text-align: left; font: inherit; line-height: 1.6; cursor: pointer; overflow-wrap: anywhere; }
+.platform-role-card strong, .platform-role-card span, .platform-role-card small { display: block; }
+.platform-role-card strong { font-size: 1.25rem; margin-bottom: 8px; }
+.platform-role-card small { font-size: .9rem; margin-top: 10px; }
+.platform-role-card:focus-visible { outline: 3px solid #16776c; outline-offset: 3px; }
+.platform-introduction { margin: 16px 0 24px; padding: 24px; border: 1px solid #b9d0ca; border-radius: 22px; background: #f1f8f5; color: #183c36; }
+.platform-introduction h2 { margin: 0 0 12px; font-size: 1.4rem; }
+.platform-introduction p { line-height: 1.8; }
+@media (max-width: 520px) { .platform-role-grid { grid-template-columns: 1fr; } .vault-screen { padding: 12px; align-items: start; } .platform-introduction { padding: 18px; } }
