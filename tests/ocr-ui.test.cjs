@@ -5,15 +5,15 @@ const tick=()=>new Promise(r=>setTimeout(r,5));
 async function app(texts,{native=true,catalog=false,terms=false,seed=null}={}){
  const dom=new JSDOM(source.replace(/<script[\s\S]*?<\/script>/g,''),{url:'https://example.test/',runScripts:'outside-only'});const w=dom.window;w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.scrollTo=()=>{};w.URL.createObjectURL=()=> 'blob:test';w.URL.revokeObjectURL=()=>{};w.confirm=()=>true;
  if(seed)w.localStorage.setItem('policy-checkup-clients-v2',seed);
- let count=0;const recognize=async()=>{const text=texts[count++];if(text instanceof Error)throw text;return {text,confidence:95};};
+ let workerOptions;let count=0;const recognize=async()=>{const text=texts[count++];if(text instanceof Error)throw text;return {text,confidence:95};};
  if(native)w.Capacitor={isNativePlatform:()=>true,isPluginAvailable:()=>true,registerPlugin:()=>({recognize,isSupported:async()=>({supported:true})})};
- else w.Tesseract={createWorker:async()=>({setParameters:async()=>{},recognize:async()=>({data:await recognize()}),terminate:async()=>{}})};
+ else w.Tesseract={createWorker:async(langs,oem,options)=>{workerOptions=options;return ({setParameters:async()=>{},recognize:async()=>({data:await recognize()}),terminate:async()=>{}});}};
  if(catalog){w.eval(fs.readFileSync('www/product-catalog-manifest.js','utf8'));for(const shard of w.PolicyProductCatalogManifest.shards)w.eval(fs.readFileSync('www/'+shard.file,'utf8'));for(const shard of w.PolicyProductCatalogManifest.referenceShards||[])w.eval(fs.readFileSync('www/'+shard.file,'utf8'));w.eval(fs.readFileSync('www/product-catalog.js','utf8'));}if(terms){for(const f of ['policy-terms.js','terms-reader.js','terms-ui.js'])w.eval(fs.readFileSync('www/'+f,'utf8'));}w.eval(fs.readFileSync('www/benefit-structure.js','utf8'));w.eval(fs.readFileSync('www/policy-review.js','utf8'));w.eval(fs.readFileSync('www/policy-ocr.js','utf8'));w.eval(fs.readFileSync('www/insurance-guide.js','utf8'));w.eval(source.match(/<script>([\s\S]*?)<\/script>/)[1]+';window.__test={newClient,compute,FKEYS,totalAnnual,benefitHTML,Store,updateWs};');await tick();
  const q=s=>w.document.querySelector(s);q('#newc-name').value='測試甲';q('#newc').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
  const select=n=>{Object.defineProperty(q('#ref-file'),'files',{configurable:true,value:Array.from({length:n},(_,i)=>new w.File(['image'],'page-'+i+'.jpg',{type:'image/jpeg'}))});q('#ref-file').dispatchEvent(new w.Event('change',{bubbles:true}));};
  const run=async(n)=>{select(n);q('#ocr-go').click();for(let i=0;i<400&&q('#ocr-go').disabled;i++)await tick();assert.equal(q('#ocr-go').disabled,false);};
  const clients=()=>JSON.parse(w.localStorage.getItem('policy-checkup-clients-v2'));
- return {w,q,dom,run,clients};
+ return {w,q,dom,run,clients,workerOptions:()=>workerOptions};
 }
 test('native multi-photo import groups cover and endorsement, saves only once',async()=>{const a=await app([cover,endorsement,cover]);await a.run(2);assert.equal(a.q('#ocr-doc').options.length,1);assert.equal(a.q('#ocr-no').value,'N123456789');assert.equal(a.q('#ocr-riders').children.length,4);assert.equal(a.q('#ocr-prem').value,'23000');a.q('#ocr-import').click();let policies=a.clients()[0].policies;assert.equal(policies.length,1);assert.equal(policies[0].riders.length,4);assert.match(policies[0].notes.join(''),/批註書/);assert.equal(policies[0].riders.reduce((s,r)=>s+r.prem,0),23000);await a.run(1);a.q('#ocr-import').click();assert.equal(a.clients()[0].policies.length,1);assert.equal(a.clients()[0].policies[0].riders.length,4);a.dom.window.close();});
 test('endorsement without matching policy cannot create a blank policy',async()=>{const a=await app([endorsement]);await a.run(1);a.q('#ocr-import').click();assert.equal(a.clients()[0].policies.length,0);assert.match(a.q('#ocr-status').textContent,/先匯入保單首頁/);a.dom.window.close();});
@@ -93,5 +93,23 @@ test('OCR header 安家 autocomplete works with zero riders and preserves premiu
  assert.equal(a.q('#ocr-prem').value,premium);assert.deepEqual([...a.w.document.querySelectorAll('[data-ocr-cov]')].map(e=>e.value),benefits);
  assert.equal(a.q('#ocr-riders .ocr-rider-row'),null);assert.equal(a.clients()[0].policies.length,0);
  input('#ocr-name','絕不存在商品XYZ');await new Promise(r=>setTimeout(r,280));assert.match(a.q('#ocr-product-suggestions').textContent,/沒有找到相符商品/);
+ }finally{a.dom.window.close();}
+});
+
+test('saved rider name 平安 shows full company-scoped candidates and keeps existing money',async()=>{
+ const a=await app([cover],{catalog:true});try{await a.run(1);a.q('#ocr-import').click();
+ if(!a.q('[data-rf="name"]'))a.q('[data-act="edit"]').click();const company=a.q('[data-pf="insurer"]');company.value='國華人壽';company.dispatchEvent(new a.w.Event('input',{bubbles:true}));
+ const input=a.q('[data-rf="name"]'),id=input.dataset.id,j=Number(input.dataset.j),before=a.clients()[0].policies[0];input.value='平安';input.dispatchEvent(new a.w.CompositionEvent('compositionend',{bubbles:true}));input.dispatchEvent(new a.w.Event('input',{bubbles:true}));
+ await new Promise(r=>setTimeout(r,300));const options=[...a.q('[data-rider-suggestions]').querySelectorAll('[data-product-id]')];assert.ok(options.length>0);assert.ok(options.every(b=>b.textContent.includes('國華')&&b.textContent.includes('平安')));
+ const name=options[0].textContent.split(' · ')[1];options[0].click();const p=a.clients()[0].policies.find(p=>p.id===id);assert.equal(p.riders[j].name,name);assert.equal(p.riders[j].productRef.confirmed,true);assert.equal(p.riders[j].prem,before.riders[j].prem);assert.equal(p.riders[j].amt,before.riders[j].amt);assert.deepEqual(p.cov,before.cov);
+ }finally{a.dom.window.close();}
+});
+
+test('web image recognition uses bundled same-origin worker, core and Chinese models',async()=>{
+ const a=await app([cover],{native:false});try{await a.run(1);const o=a.workerOptions();assert.equal(o.workerBlobURL,false);for(const key of ['workerPath','corePath','langPath'])assert.equal(new URL(o[key]).origin,'https://example.test');assert.match(o.langPath,/vendor\/ocr\/lang\//);
+ }finally{a.dom.window.close();}
+});
+test('model startup failure restores upload controls and reports the cause',async()=>{
+ const a=await app([cover],{native:false});try{a.w.Tesseract.createWorker=async()=>{throw new Error('合成模型啟動失敗');};await a.run(1);assert.match(a.q('#ocr-status').textContent,/合成模型啟動失敗/);assert.equal(a.q('#ref-file').disabled,false);assert.equal(a.q('#ref-camera').disabled,false);assert.equal(a.clients()[0].policies.length,0);
  }finally{a.dom.window.close();}
 });

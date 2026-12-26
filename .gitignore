@@ -11,3 +11,6 @@ ios/App/Pods/
 
 # Local Supabase CLI cache
 /supabase/.temp/
+
+# OCR runtime copied from pinned npm dependencies
+/www/vendor/ocr/

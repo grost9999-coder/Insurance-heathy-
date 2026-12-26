@@ -7,12 +7,15 @@
     "@capacitor/core": "^6.0.0",
     "@capacitor/ios": "^6.0.0",
     "@supabase/supabase-js": "2.121.0",
+    "@tesseract.js-data/chi_tra": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
     "pdfjs-dist": "4.10.38",
-    "policy-vision": "file:plugins/policy-vision"
+    "policy-vision": "file:plugins/policy-vision",
+    "tesseract.js": "5.1.1"
   },
   "scripts": {
     "test": "node --test tests/*.test.cjs",
-    "postinstall": "node scripts/copy-pdf-runtime.cjs && node scripts/build-platform.cjs",
+    "postinstall": "node scripts/copy-pdf-runtime.cjs && node scripts/build-platform.cjs && node scripts/copy-ocr-runtime.cjs",
     "build:platform": "node scripts/build-platform.cjs"
   },
   "devDependencies": {

@@ -1337,7 +1337,7 @@ function polHTML(p){
     editor='<div class="edit"><h3 style="font-size:14px">基本資料</h3>'+basics+
       '<h3 style="font-size:14px;margin-top:16px">險種與保費</h3>'+rs+
       '<div class="actions" style="margin-top:0"><button class="btn" type="button" data-act="addr" data-id="'+esc(p.id)+'">新增險種</button></div>'+
-      '<h3 style="font-size:14px;margin-top:16px">保障金額</h3><p class="note" style="margin:0 0 6px">留白代表沒有這項保障。有區間的項目填最低與最高，單位為元。</p>'+grid+notesEd+stepsEd+'</div>';
+      '<h3 style="font-size:14px;margin-top:16px">保障金額</h3><p class="note" style="margin:0 0 6px">留白代表待確認，確認無給付才填 0。有區間的項目填最低與最高，單位為元。</p>'+grid+notesEd+stepsEd+'</div>';
   }
   return '<article class="card pol" data-id="'+esc(p.id)+'">'+
     '<div class="pol-head"><div><h3>'+esc(p.insurer)+'</h3><p class="no num">'+esc(p.no)+'</p></div>'+
@@ -1658,6 +1658,33 @@ liveInput($('#ocr-insurer'),()=>{captureOcrDraft();suggestOcrTitle();matchOcrPro
 let riderMatchTimer;$('#ocr-riders').addEventListener('input',e=>{if(!e.target.matches('[data-ocr-rider-name]')||e.isComposing)return;clearTimeout(riderMatchTimer);riderMatchTimer=setTimeout(()=>{captureOcrDraft();matchOcrProducts();},180);});
 
 
+// Delegated completion also covers dynamically rendered saved policies and OCR rider rows.
+let riderSuggestionSequence=0,riderSuggestionTimer;
+async function suggestRider(input){
+ const sequence=++riderSuggestionSequence,client=CL;
+ document.querySelectorAll('[data-rider-suggestions]').forEach(box=>box.remove());
+ if(!client||RO||!input.isConnected)return;
+ const saved=input.matches('[data-rf="name"]'),policy=saved?client.policies.find(p=>p.id===input.dataset.id):null;
+ const draft=saved?null:ocrDraft,query=input.value.trim(),company=saved?(policy?.insurer||''):$('#ocr-insurer').value.trim();
+ if((saved&&!policy)||(!saved&&!draft)||(!query&&!company))return;
+ const box=document.createElement('div');box.dataset.riderSuggestions='';box.className='catalog-suggestions';box.setAttribute('aria-live','polite');input.closest('label').after(box);box.textContent='載入險種完整名稱…';
+ const valid=()=>sequence===riderSuggestionSequence&&CL===client&&!RO&&input.isConnected&&input.value.trim()===query&&(saved?client.policies.includes(policy)&&policy.insurer===company:ocrDraft===draft&&$('#ocr-insurer').value.trim()===company);
+ try{const data=await PolicyCatalog.load();if(!valid())return;const status=document.createElement('p'),list=document.createElement('div');box.replaceChildren(status,list);
+ productPages(data,query,company,list,status,p=>{
+  if(!valid())return;
+  if(saved){const rider=policy.riders[Number(input.dataset.j)];if(!rider)return;rider.name=p.name;rider.code=p.code;rider.productRef={...p,confirmed:true};if(!policy.insurer)policy.insurer=p.company;Store.save(client);renderPolicies(client);updateWs();}
+  else{const row=input.closest('.ocr-rider-row'),i=[...$('#ocr-riders').querySelectorAll('.ocr-rider-row')].indexOf(row);captureOcrDraft();const rider=draft.riders[i];if(!rider)return;rider.name=p.name;rider.code=p.code;rider.productRef={...p,confirmed:true};if(rider.main)draft.name=p.name;if(!draft.insurer)draft.insurer=p.company;renderOcrDraft();}
+  riderSuggestionSequence++;box.remove();
+ });
+ }catch(e){if(valid())box.textContent=e.message;}
+}
+for(const type of ['input','focusin','compositionend'])document.addEventListener(type,e=>{
+ const input=e.target;if(!input.matches?.('[data-rf="name"],[data-ocr-rider-name]'))return;
+ clearTimeout(riderSuggestionTimer);riderSuggestionSequence++;
+ document.querySelectorAll('[data-rider-suggestions]').forEach(box=>box.remove());
+ if(!e.isComposing)riderSuggestionTimer=setTimeout(()=>suggestRider(input),type==='focusin'?0:180);
+});
+
 /* ---- local multi-image OCR and policy draft ---- */
 const OCR_FIELDS=FIELDS.map(f=>[f.k,f.n]);
 const parsePolicyText=PolicyOCR.parse;
@@ -1784,9 +1811,13 @@ $('#ocr-go').addEventListener('click',async()=>{
     let worker=null, parts=[], confidences=[];
     const progressState={page:0,base:0,weight:1};
     if(!native){
-      st.textContent='載入繁體中文辨識模型…首次使用需要網路。';
-      if(!window.Tesseract)await new Promise((resolve,reject)=>{const sc=document.createElement('script');const timer=setTimeout(()=>{sc.remove();reject(new Error('辨識引擎載入逾時，請檢查網路後重試。'));},45000);sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';sc.onload=()=>{clearTimeout(timer);resolve();};sc.onerror=()=>{clearTimeout(timer);sc.remove();reject(new Error('無法載入 OCR 引擎，請檢查網路後重試。'));};document.head.appendChild(sc);});
-      worker=await Tesseract.createWorker('chi_tra+eng',1,{logger:m=>{if(generation!==ocrGeneration)return;if(m.status==='recognizing text'){const value=Math.max(lastPercent,Math.min(99,Math.round((progressState.page+progressState.base+(m.progress||0)*progressState.weight)/pages.length*100)));lastPercent=value;$('#ocr-progress').value=value;$('#ocr-progress-text').textContent=value+'%';st.textContent='辨識第 '+(progressState.page+1)+' / '+pages.length+' 張…';}}});
+      st.textContent='載入裝置辨識引擎與繁體中文模型…';
+      if(!window.Tesseract)await new Promise((resolve,reject)=>{const sc=document.createElement('script');const timer=setTimeout(()=>{sc.remove();reject(new Error('辨識引擎載入逾時，請檢查網路後重試。'));},45000);sc.src='vendor/ocr/tesseract.min.js';sc.onload=()=>{clearTimeout(timer);resolve();};sc.onerror=()=>{clearTimeout(timer);sc.remove();reject(new Error('無法載入 OCR 引擎，請檢查網路後重試。'));};document.head.appendChild(sc);});
+      const pendingWorker=Tesseract.createWorker('chi_tra+eng',1,{workerPath:new URL('vendor/ocr/worker.min.js',document.baseURI).href,corePath:new URL('vendor/ocr/core/',document.baseURI).href,langPath:new URL('vendor/ocr/lang/',document.baseURI).href,workerBlobURL:false,gzip:true,logger:m=>{if(generation!==ocrGeneration)return;if(m.status!=='recognizing text'){st.textContent='準備辨識：'+({'loading tesseract core':'載入執行核心','initializing tesseract':'啟動引擎','loading language traineddata':'載入中文及英文模型','initializing api':'準備文字辨識'}[m.status]||m.status)+(Number.isFinite(m.progress)?' '+Math.round(m.progress*100)+'%':'');}if(m.status==='recognizing text'){const value=Math.max(lastPercent,Math.min(99,Math.round((progressState.page+progressState.base+(m.progress||0)*progressState.weight)/pages.length*100)));lastPercent=value;$('#ocr-progress').value=value;$('#ocr-progress-text').textContent=value+'%';st.textContent='辨識第 '+(progressState.page+1)+' / '+pages.length+' 張…';}}});
+      let initTimer,expired=false;
+      pendingWorker.then(w=>{if(expired||generation!==ocrGeneration)w.terminate();},()=>{});
+      try{worker=await Promise.race([pendingWorker,new Promise((_,reject)=>{initTimer=setTimeout(()=>{expired=true;reject(new Error('辨識模型啟動逾時，請重新開啟頁面再試；原照片未變更。'));},90000);})]);}finally{clearTimeout(initTimer);}
+      if(generation!==ocrGeneration){await worker.terminate();throw new Error('辨識已取消。');}
     }else st.textContent='使用 iPhone 本機文字辨識…';
     let failures=[];
     try{for(let i=0;i<pages.length;i++){
@@ -1812,7 +1843,7 @@ $('#ocr-go').addEventListener('click',async()=>{
       if(generation!==ocrGeneration)throw new Error('辨識已取消。');
       lastPercent=Math.round((i+1)/pages.length*100);$('#ocr-progress').value=lastPercent;$('#ocr-progress-text').textContent=lastPercent+'%';
     }}finally{if(worker)await worker.terminate();}
-    const text=parts.join('\n\n'); if(!parts.some(p=>p.split('】\n')[1]?.trim()))throw new Error('未辨識到文字。請使用清晰、正向且完整的保單照片。');
+    const text=parts.join('\n\n'); if(!parts.some(p=>p.split('】\n')[1]?.trim()))throw new Error('未辨識到文字。請使用清晰、正向且完整的保單照片。'+(failures.length?' '+failures.join('；'):''));
     if(generation!==ocrGeneration||!CL||CL.id!==ocrClientId||RO)throw new Error('客戶已切換，請在目前客戶重新辨識。');
     showOcrDraft(text);
     if(!ocrDraft)throw new Error('沒有可整理的文字。');
@@ -1893,7 +1924,7 @@ $('#pol-list').addEventListener('click',e=>{
     p.steps.splice(Number(b.dataset.j),1); if(!p.steps.length) p.steps=null;
     Store.save(CL); renderPolicies(CL); updateWs();
   } else if(act==='addr'&&p){
-    p.riders.push({code:'',name:'新險種',cat:'med',term:'',amt:'',prem:0,main:0});
+    p.riders.push({code:'',name:'新險種',cat:'med',term:'',amt:'',prem:null,main:0});
     Store.save(CL); renderPolicies(CL); updateWs();
   } else if(act==='delr'&&p){
     const j=Number(b.dataset.j);
