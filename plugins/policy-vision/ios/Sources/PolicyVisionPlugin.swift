@@ -3,6 +3,7 @@ import Vision
 import UIKit
 import ImageIO
 import PDFKit
+import CoreImage
 
 @objc(PolicyVisionPlugin)
 public class PolicyVisionPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -18,6 +19,34 @@ public class PolicyVisionPlugin: CAPPlugin, CAPBridgedPlugin {
         let request = VNRecognizeTextRequest()
         let languages = try? VNRecognizeTextRequest.supportedRecognitionLanguages(for: .accurate, revision: request.revision)
         call.resolve(["supported": languages?.contains(where: { $0.hasPrefix("zh-Hant") }) ?? false])
+    }
+
+    // Runs entirely on device; original camera/photo-library bytes are never modified.
+    private func rectifyDocument(_ image: CGImage) -> CGImage? {
+        do {
+            let request = VNDetectRectanglesRequest()
+            request.maximumObservations = 3
+            request.minimumConfidence = 0.7
+            request.minimumAspectRatio = 0.3
+            request.maximumAspectRatio = 1.0
+            request.minimumSize = 0.3
+            request.quadratureTolerance = 25
+            try VNImageRequestHandler(cgImage: image, orientation: .up).perform([request])
+            guard let page = request.results?.max(by: {
+                $0.boundingBox.width * $0.boundingBox.height < $1.boundingBox.width * $1.boundingBox.height
+            }), page.boundingBox.width * page.boundingBox.height >= 0.4 else { return nil }
+            let w = CGFloat(image.width), h = CGFloat(image.height)
+            func point(_ p: CGPoint) -> CIVector { CIVector(x: p.x * w, y: p.y * h) }
+            guard let filter = CIFilter(name: "CIPerspectiveCorrection", parameters: [
+                kCIInputImageKey: CIImage(cgImage: image),
+                "inputTopLeft": point(page.topLeft), "inputTopRight": point(page.topRight),
+                "inputBottomLeft": point(page.bottomLeft), "inputBottomRight": point(page.bottomRight)
+            ]), let output = filter.outputImage else { return nil }
+            let extent = output.extent
+            guard extent.width.isFinite, extent.height.isFinite, extent.width >= 300, extent.height >= 300,
+                  extent.width <= 4000, extent.height <= 4000 else { return nil }
+            return CIContext().createCGImage(output, from: extent)
+        } catch { return nil } // Retain original-image OCR if page edges cannot be detected.
     }
 
     @objc func recognize(_ call: CAPPluginCall) {
@@ -47,19 +76,44 @@ public class PolicyVisionPlugin: CAPPlugin, CAPBridgedPlugin {
                     var bestScore = -Double.infinity
                     var bestRotation = 0
 
+                    var candidates = [cgImage]
+                    if let corrected = self.rectifyDocument(cgImage) { candidates.append(corrected) }
+                    var bestRectified = false
+                    var bestFragments: [[String: Any]] = []
+                    for (candidateIndex, candidateImage) in candidates.enumerated() {
                     for (orientation, degrees) in orientations {
                         let request = VNRecognizeTextRequest()
                         request.recognitionLevel = .accurate
                         request.recognitionLanguages = ["zh-Hant", "en-US"]
                         request.usesLanguageCorrection = false
-                        try VNImageRequestHandler(cgImage: cgImage, orientation: orientation).perform([request])
+                        do {
+                            try VNImageRequestHandler(cgImage: candidateImage, orientation: orientation).perform([request])
+                        } catch {
+                            if !bestText.isEmpty { continue }
+                            throw error
+                        }
                         let observations = (request.results ?? []).filter { $0.topCandidates(1).first != nil }
-                        // Vision returns fragments from separate table columns. Join fragments sharing a row.
+                        // Estimate the page's residual slope before grouping columns.
+                        // Tall vertical labels are kept separate, never allowed to absorb multiple rows.
+                        let horizontal = observations.filter { $0.boundingBox.width > $0.boundingBox.height * 1.4 }
+                        let slopes = horizontal.compactMap { item -> Double? in
+                            let dx = Double(item.topRight.x - item.topLeft.x)
+                            guard dx > 0.02 else { return nil }
+                            let slope = Double(item.topRight.y - item.topLeft.y) / dx
+                            return abs(slope) < 0.12 ? slope : nil
+                        }.sorted()
+                        let slope = slopes.isEmpty ? 0 : slopes[slopes.count / 2]
+                        func baseline(_ o: VNRecognizedTextObservation) -> Double {
+                            Double(o.boundingBox.midY) - slope * Double(o.boundingBox.midX)
+                        }
                         var rows: [[VNRecognizedTextObservation]] = []
-                        for observation in observations.sorted(by: { $0.boundingBox.midY > $1.boundingBox.midY }) {
-                            if let index = rows.firstIndex(where: {
-                                guard let first = $0.first else { return false }
-                                return abs(first.boundingBox.midY - observation.boundingBox.midY) < min(first.boundingBox.height, observation.boundingBox.height) * 0.55
+                        for observation in observations.sorted(by: { baseline($0) > baseline($1) }) {
+                            let box = observation.boundingBox
+                            if box.height > box.width * 2 { rows.append([observation]); continue }
+                            if let index = rows.firstIndex(where: { row in
+                                guard let first = row.first, first.boundingBox.height <= first.boundingBox.width * 2 else { return false }
+                                let tolerance = Double(min(first.boundingBox.height, box.height)) * 0.45
+                                return abs(baseline(first) - baseline(observation)) < tolerance
                             }) { rows[index].append(observation) }
                             else { rows.append([observation]) }
                         }
@@ -78,11 +132,21 @@ public class PolicyVisionPlugin: CAPPlugin, CAPBridgedPlugin {
                             bestConfidence = confidence
                             bestScore = score
                             bestRotation = degrees
+                            bestRectified = candidateIndex > 0
+                            bestFragments = observations.map { observation in
+                                let box = observation.boundingBox
+                                return ["text": observation.topCandidates(1).first?.string ?? "",
+                                        "confidence": Double(observation.topCandidates(1).first?.confidence ?? 0),
+                                        "x": Double(box.minX), "y": Double(1 - box.maxY),
+                                        "width": Double(box.width), "height": Double(box.height)]
+                            }
                         }
                         // Keep the common upright case fast; only search other orientations when the page looks wrong.
                         if degrees == 0 && confidence >= 82 && cueCount >= 4 { break }
                     }
-                    call.resolve(["text": bestText, "confidence": bestConfidence, "rotationDegrees": bestRotation])
+                    }
+                    call.resolve(["text": bestText, "confidence": bestConfidence, "rotationDegrees": bestRotation,
+                                  "perspectiveCorrected": bestRectified, "fragments": bestFragments])
                 } catch {
                     call.reject("本機文字辨識失敗，請重新拍攝或重試。", nil, error)
                 }

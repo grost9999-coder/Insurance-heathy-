@@ -5,7 +5,7 @@ const {PGlite}=require('@electric-sql/pglite');
 test('staff invitation needs verified email, excludes expired and anonymous accounts, stays single-use and is private', async()=>{
  const db=new PGlite();
  try {
-  await db.exec(`create role anon nologin;create role authenticated nologin;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,is_anonymous boolean default false);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth,public to authenticated,anon;`);
+  await db.exec(`create role anon nologin;create role authenticated nologin;create role service_role nologin bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,is_anonymous boolean default false);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth,public to authenticated,anon;`);
   for(const f of fs.readdirSync('supabase/migrations').filter(f=>f.endsWith('.sql')).sort()) await db.exec(fs.readFileSync('supabase/migrations/'+f,'utf8'));
   await db.exec(`insert into private.staff_invitations(email,expires_at) values('owner@example.test',now()+interval '14 days');insert into auth.users(id,email) values('00000000-0000-4000-8000-000000000010','OWNER@example.test');`);
   assert.equal((await db.query('select count(*)::int as n from public.platform_staff')).rows[0].n,0);

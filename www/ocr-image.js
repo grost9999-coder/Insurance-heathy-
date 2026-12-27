@@ -23,5 +23,10 @@
   for(let a=-5;a<=5;a+=.5){const s=score(a);if(s>best){best=s;angle=a;}}
   return best>baseline*1.12?angle:0;
  }
- return {normalize,skew};
+ function cropRect(width,height,r){
+  if(![width,height,r.x,r.y,r.w,r.h].every(Number.isFinite)||width<1||height<1||r.x<0||r.y<0||r.w<=0||r.h<=0||r.x+r.w>100||r.y+r.h>100)throw Error('invalid_crop');
+  const x=Math.floor(width*r.x/100),y=Math.floor(height*r.y/100),right=Math.min(width,Math.ceil(width*(r.x+r.w)/100)),bottom=Math.min(height,Math.ceil(height*(r.y+r.h)/100));
+  if(right-x<32||bottom-y<32)throw Error('crop_too_small');return {x,y,w:right-x,h:bottom-y};
+ }
+ return {normalize,skew,cropRect};
 });

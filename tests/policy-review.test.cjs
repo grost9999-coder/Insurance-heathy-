@@ -52,3 +52,4 @@ test('name and listed plan alone expose blockers and conditional directions, nev
  c.needs={confirmed:true,hospital:3000};c.policies[0].cov={hospDaily:[1000]};c.policies[0].covEvidence={hospDaily:{complete:true,source:'手動核對輸入'}};
  const after=PolicyReview.build(c);assert.equal(after.needGaps[0].gap,2000);assert.ok(after.recommendations.some(d=>d.gap===2000));assert.equal(after.facts.find(f=>f.key==='hospDaily').known[0].source,'手動核對輸入');
 });
+test('one confirmed need is analyzable independently; other unconfirmed targets never produce gaps',()=>{const c={needs:{hospital:3000,medical:200000,confirmed:false,confirmedKeys:['hospital']},policies:[{id:'a',riders:[],cov:{hospDaily:[1200],medExp:[50000]}}]};const r=PolicyReview.build(c);assert.equal(r.needGaps.length,1);assert.equal(r.needGaps[0].gap,1800);assert.ok(r.recommendations.some(x=>x.gap===1800));assert.equal(r.budget,null);});

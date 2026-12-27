@@ -459,7 +459,16 @@ details[open]>summary{margin-bottom:12px}
       </div>
     </section>
 
-    <section id="t-gaps" class="view" hidden><div id="gap-advisor-review" class="card"></div><div id="gap-report" class="card gap-report" style="margin-top:18px"></div><div id="gap-chart" class="card" style="margin-top:14px"></div><div id="benefit-gaps"></div><div id="gaplist"></div></section>
+    <dialog id="coverage-review" style="width:min(92vw,720px);max-height:85vh;overflow:auto;border:1px solid var(--line);border-radius:18px;padding:20px">
+<h2 id="coverage-review-title"></h2><p>依原保單給付表填寫這張保單所有主附約的合計。表列保額、計劃數不是這裡的實際給付；不清楚可保留待確認。</p>
+<div id="coverage-review-rows"></div><label id="coverage-review-target-label" class="field" hidden>本次確認的需求目標<input id="coverage-review-target" type="number" min="0" inputmode="decimal"></label>
+<p id="coverage-review-status" role="status"></p><div class="actions"><button id="coverage-review-save" type="button" class="btn primary">儲存並更新缺口</button><button id="coverage-review-close" type="button" class="btn">取消</button></div></dialog>
+<dialog id="ocr-crop" style="width:min(92vw,720px);max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:18px;padding:16px">
+<h2>裁切保障表格與轉正</h2><p>框住同一份文件的險種、保額與保費欄，避免混入其他頁面。只修改本次辨識副本，原相簿照片不變。</p>
+<canvas id="ocr-crop-preview" style="display:block;width:100%;max-height:48vh;object-fit:contain"></canvas>
+<div class="addform"><label>左側起點（%）<input id="crop-x" type="number" min="0" max="99" value="0"></label><label>上側起點（%）<input id="crop-y" type="number" min="0" max="99" value="0"></label><label>保留寬度（%）<input id="crop-w" type="number" min="1" max="100" value="100"></label><label>保留高度（%）<input id="crop-h" type="number" min="1" max="100" value="100"></label></div>
+<div class="actions"><button class="btn" id="crop-rotate" type="button">右轉 90°</button><button class="btn primary" id="crop-save" type="button">使用框選範圍</button><button class="btn" id="crop-close" type="button">取消</button></div><p id="crop-status" role="status"></p></dialog>
+<section id="t-gaps" class="view" hidden><div id="gap-advisor-review" class="card"></div><div id="gap-report" class="card gap-report" style="margin-top:18px"></div><div id="gap-chart" class="card" style="margin-top:14px"></div><div id="benefit-gaps"></div><div id="gaplist"></div></section>
 
     <section id="t-policies" class="view" hidden>
       <div id="prem" class="card" style="margin-top:18px"></div>
@@ -474,7 +483,7 @@ details[open]>summary{margin-bottom:12px}
         <div id="ocr-progress-wrap" class="ocr-progress-wrap" hidden><progress id="ocr-progress" max="100" value="0" aria-label="圖片辨識進度"></progress><span id="ocr-progress-text" class="where"></span></div>
         <p id="ocr-status" class="status" role="status"></p>
         <div id="ocr-preview" class="pv" hidden>
-          <h3>匯入前請核對（保障金額單位：元）</h3>
+          <h3>匯入前請核對（保障金額單位：元）</h3><p class="note">引擎分數不是正確率；手寫數字、保額單位與保費即使分數高仍可能誤讀，請逐列對照圖片。</p>
           <p class="note">逐份核對後匯入。相同保單號碼只補缺漏與批註，保留已編輯的資料；保額及計劃不直接當作理賠金額。</p>
           <label class="field">本次辨識文件<select id="ocr-doc"></select></label><label class="field">文件類型<select id="ocr-type"><option value="policy">保單首頁／明細</option><option value="endorsement">契約變更批註書</option><option value="application">要保書（申請資料，尚非承保證明）</option></select></label><p id="ocr-warnings" class="status" role="status"></p>
           <div class="addform"><label>被保險人<input id="ocr-insured"></label><label>要保人<input id="ocr-holder"></label><label>契約生效日（民國）<input id="ocr-start" placeholder="104/12/01"></label></div>
@@ -1385,7 +1394,7 @@ function renderAdvisorReview(c){
  const hosts=[$('#advisor-review'),$('#gap-advisor-review')];if(!window.PolicyReview){hosts.forEach(h=>h.textContent='健檢引擎未載入，請重新開啟 App 或更新版本；保單資料仍保留。');return;}const host=hosts[0],report=PolicyReview.build(c);
  const amt=f=>f.known.length?nf(f.total)+' '+esc(f.unit)+(f.missing?'（另 '+f.missing+' 張待確認）':''):'待確認';
  const badge=s=>s==='空白'?'🔴 空白':s==='不足'?'🟠 不足':s==='有保障'?'🟢 有保障':'🟡 '+s;
- const summary='<h3>保障內容總表</h3><p class="note">空白 '+report.summaryCounts['空白']+' 項、不足 '+report.summaryCounts['不足']+' 項、有保障 '+report.summaryCounts['有保障']+' 項、待確認 '+(report.summaryCounts['待確認']+report.summaryCounts['部分待確認'])+' 項。一看就知道缺什麼：先補空白，再補不足，待確認先補資料。</p><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">保障項目</th><th style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">現有金額</th><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">狀態</th><th style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">缺口</th></tr></thead><tbody>'+report.summary.map(s=>'<tr><td style="padding:6px;border-bottom:1px solid var(--line)">'+esc(s.name)+'</td><td style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">'+(s.total===null?'待確認':nf(s.total)+' '+esc(s.unit))+'</td><td style="padding:6px;border-bottom:1px solid var(--line)">'+badge(s.status)+'</td><td style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">'+(s.gap?nf(s.gap)+' 元':'—')+'</td></tr>').join('')+'</tbody></table>';
+ const summary='<h3>保障內容總表</h3><p class="note">空白 '+report.summaryCounts['空白']+' 項、不足 '+report.summaryCounts['不足']+' 項、有保障 '+report.summaryCounts['有保障']+' 項、待確認 '+(report.summaryCounts['待確認']+report.summaryCounts['部分待確認'])+' 項。已確認的項目立即顯示結果；待確認不代表沒有保障。點選項目可逐張核對。</p><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">保障項目</th><th style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">現有金額</th><th style="text-align:left;padding:6px;border-bottom:1px solid var(--line)">狀態</th><th style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">缺口</th></tr></thead><tbody>'+report.summary.map(s=>'<tr><td style="padding:6px;border-bottom:1px solid var(--line)">'+(!RO?'<button type="button" class="btn sm" data-review-coverage="'+esc(s.key)+'">'+esc(s.name)+'</button>':esc(s.name))+'</td><td style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">'+(s.total===null?'待確認':nf(s.total)+' '+esc(s.unit))+'</td><td style="padding:6px;border-bottom:1px solid var(--line)">'+badge(s.status)+'</td><td style="text-align:right;padding:6px;border-bottom:1px solid var(--line)">'+(s.gap?nf(s.gap)+' 元':'—')+'</td></tr>').join('')+'</tbody></table>';
  const overview=report.overview.map(f=>'<li><b>'+esc(f.name)+'</b>：'+amt(f)+(f.known.length?'<details><summary>資料來源</summary>'+f.known.map(x=>'<p>'+esc(x.company)+' · '+esc(x.policyNo)+' · '+esc(x.value.join('～'))+'</p>').join('')+'</details>':'')+'</li>').join('');
  const needs=report.needs.length?'<h3>保障需求整理</h3><ul>'+report.needs.map(n=>'<li><b>'+esc(n.title)+'</b>：需求估算 '+nf(n.target)+' 元'+(n.current!==null?'，現有 '+nf(n.current)+' 元，缺口 '+nf(n.gap)+' 元':'，現有保障待確認')+'<p class="note">'+esc(n.basis)+'</p></li>').join('')+'</ul>':'<h3>保障需求整理</h3><p>先在「估算假設」填入收入、負債與家庭責任年數並確認，才能換算需求與缺口金額。</p>';
  const upsell='<h3>缺口與加保方向</h3>'+(report.upsell.length?'<ol>'+report.upsell.map(u=>'<li><b>'+esc(u.title)+'</b>'+(u.gap?' · 估算缺口 '+nf(u.gap)+' 元':'')+'<p>'+esc(u.direction)+'</p><p class="note">說明重點：'+esc(u.talk)+' 加保前確認健康告知、職業、既有保障與可負擔保費。</p></li>').join('')+'</ol>':'<p>目前資料不足以產生具體加保方向；先補齊缺漏保障及確認需求假設。</p>');
@@ -1403,7 +1412,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('[data-review-needs],[data-review-assumptions],[data-review-coverage]');if(!b||!CL||RO)return;
  if(b.hasAttribute('data-review-needs')){showTab('overview');const input=$('#need-hospital');input.closest('details').open=true;input.scrollIntoView?.({block:'center'});input.focus();return;}
  if(b.hasAttribute('data-review-assumptions')){showTab('overview');$('#a-income').scrollIntoView?.({block:'center'});$('#a-income').focus();return;}
- const key=b.dataset.reviewCoverage;if(!FIELDS.some(f=>f.k===key))return;showTab('policies');CL.policies.forEach(p=>OPEN.add(p.id));renderPolicies(CL);const input=document.querySelector('#pol-list input[data-k="'+key+'"][data-j="0"]');input?.scrollIntoView?.({block:'center'});input?.focus();
+ const key=b.dataset.reviewCoverage;if(!FIELDS.some(f=>f.k===key))return;openCoverageReview(key);
 });
 document.addEventListener('click',e=>{const b=e.target.closest('[data-review-photo],[data-review-edit],[data-review-cases-jump],[data-review-terms]');if(!b||!CL)return;if(b.hasAttribute('data-review-cases-jump')){b.closest('.card')?.querySelector('[data-review-cases]')?.scrollIntoView?.({block:'start'});return;}if(RO)return;showTab('policies');if(b.hasAttribute('data-review-terms')){$('#terms-panel').open=true;$('#terms-panel').scrollIntoView?.({block:'start'});return;}if(b.hasAttribute('data-review-photo')){$('#ref').scrollIntoView?.({block:'start'});}else{CL.policies.forEach(p=>OPEN.add(p.id));renderPolicies(CL);$('#pol-list').scrollIntoView?.({block:'start'});}});
 function renderNeeds(c){for(const key of ['budget','hospital','medical','combined','cancer','age','note']){const el=$('#need-'+key);if(document.activeElement!==el)el.value=c.needs?.[key]??'';}$('#needs-status').textContent=c.needs?.confirmed?'需求已確認；修改後請再確認。':'請依健檢對象的實際需求填寫，未填項目不預設金額。';}
@@ -1517,7 +1526,7 @@ $('#assumptions-confirm').addEventListener('click',()=>{
 $('#nt').addEventListener('input',e=>{ if(!CL||RO) return; CL.note=e.target.value; Store.save(CL); });
 $('#save-now').addEventListener('click',()=>{ if(CL&&!RO) Store.flush(CL); });
 let refUrls=[], refFiles=[], ocrDraft=null, ocrGeneration=0;
-function clearRef(){ ocrGeneration++;ocrDraft=null;ocrDocuments=[];$('#ocr-preview').hidden=true; refUrls.forEach(u=>URL.revokeObjectURL(u)); refUrls=[]; refFiles=[]; const b=$('#ref-box'); if(b) b.innerHTML=''; const c=$('#ref-clear'); if(c) c.hidden=true; }
+function clearRef(){ if($('#ocr-crop')?.open)$('#ocr-crop').close();ocrGeneration++;ocrDraft=null;ocrDocuments=[];$('#ocr-preview').hidden=true; refUrls.forEach(u=>URL.revokeObjectURL(u)); refUrls=[]; refFiles=[]; const b=$('#ref-box'); if(b) b.innerHTML=''; const c=$('#ref-clear'); if(c) c.hidden=true; }
 function resetOcrProgress(){ const wrap=$('#ocr-progress-wrap'), bar=$('#ocr-progress'), label=$('#ocr-progress-text'); if(bar) bar.value=0; if(label) label.textContent=''; if(wrap) wrap.hidden=true; }
 const IMAGE_LIMITS={count:12,file:20*1024*1024,total:80*1024*1024};
 function imageKey(f){return [f.name,f.size,f.lastModified].join(':');}
@@ -1526,7 +1535,7 @@ function renderRefImages(){
  $('#ref-box').replaceChildren();
  refFiles.forEach((f,i)=>{const figure=document.createElement('figure');figure.className='ref-item';const im=document.createElement('img');im.src=refUrls[i];im.alt='第 '+(i+1)+' 張 '+f.name;
  const caption=document.createElement('figcaption');caption.textContent=(i+1)+'. '+f.name;im.addEventListener('error',()=>{caption.textContent+='（預覽無法顯示，可嘗試辨識；不支援時請轉成 JPEG）';},{once:true});
- const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='移除第 '+(i+1)+' 張';remove.disabled=$('#ocr-go').disabled;remove.addEventListener('click',()=>{if($('#ocr-go').disabled)return;URL.revokeObjectURL(refUrls[i]);refUrls.splice(i,1);refFiles.splice(i,1);resetOcrDrafts();resetOcrProgress();renderRefImages();$('#ocr-status').textContent='目前 '+refFiles.length+' 張圖片。';});figure.append(im,caption,remove);$('#ref-box').append(figure);
+ const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='移除第 '+(i+1)+' 張';remove.disabled=$('#ocr-go').disabled;remove.addEventListener('click',()=>{if($('#ocr-go').disabled)return;URL.revokeObjectURL(refUrls[i]);refUrls.splice(i,1);refFiles.splice(i,1);resetOcrDrafts();resetOcrProgress();renderRefImages();$('#ocr-status').textContent='目前 '+refFiles.length+' 張圖片。';});const crop=document.createElement('button');crop.type='button';crop.className='btn';crop.textContent='裁切／轉正第 '+(i+1)+' 張';crop.disabled=$('#ocr-go').disabled;crop.addEventListener('click',()=>openOcrCrop(i));figure.append(im,caption,crop,remove);$('#ref-box').append(figure);
  });$('#ref-clear').hidden=!refFiles.length;
 }
 function addRefImages(e){
@@ -1900,6 +1909,49 @@ $('#ocr-import').addEventListener('click',()=>{
 
 });
 
+
+let coverageReviewState=null;
+const coverageGoalKeys={hospDaily:'hospital',medExp:'medical',medCombined:'combined',cancerLump:'cancer'};
+function openCoverageReview(key){
+ if(!CL||RO)return;const f=FIELDS.find(x=>x.k===key);if(!f)return;
+ coverageReviewState={client:CL,key,snapshot:JSON.stringify(CL.policies)};
+ $('#coverage-review-title').textContent='核對'+f.n;
+ $('#coverage-review-rows').innerHTML=CL.policies.map(p=>'<section class="card" style="margin:10px 0"><h3>'+esc(p.insurer||'公司待補')+' · '+esc(p.no||'號碼待補')+'</h3><p>'+esc(p.riders.map(r=>r.name).join('、'))+'</p><label class="field">'+esc(f.n)+'（'+(f.u==='day'?'元／日':f.u==='month'?'元／月':'元')+'）<input type="number" min="0" inputmode="decimal" data-quick-value="'+esc(p.id)+'" value="'+esc(p.cov?.[key]?.[0]??'')+'"></label><label><input type="checkbox" data-quick-complete="'+esc(p.id)+'"'+(Number.isFinite(p.cov?.[key]?.[0])&&p.covEvidence?.[key]?.complete!==false?' checked':'')+'>已核對這張保單全部主附約，此金額完整</label><button type="button" class="btn" data-quick-zero="'+esc(p.id)+'">確認本保單無此保障（填 0）</button></section>').join('');
+ const goal=coverageGoalKeys[key];$('#coverage-review-target-label').hidden=!goal;$('#coverage-review-target').value=goal?(CL.needs?.[goal]??''):'';$('#coverage-review-status').textContent='未勾選完整的金額會保留「部分待確認」，不當成完整保障。';
+ $('#coverage-review').showModal();
+}
+$('#coverage-review-close').addEventListener('click',()=>$('#coverage-review').close());
+$('#coverage-review-rows').addEventListener('click',e=>{const b=e.target.closest('[data-quick-zero]');if(!b)return;const id=b.dataset.quickZero;for(const input of $('#coverage-review-rows').querySelectorAll('[data-quick-value]'))if(input.dataset.quickValue===id)input.value='0';for(const input of $('#coverage-review-rows').querySelectorAll('[data-quick-complete]'))if(input.dataset.quickComplete===id)input.checked=true;});
+$('#coverage-review-save').addEventListener('click',async()=>{
+ const state=coverageReviewState,status=$('#coverage-review-status'),save=$('#coverage-review-save');if(!state||RO||CL!==state.client||JSON.stringify(CL.policies)!==state.snapshot){status.textContent='保單已變更，請關閉後重新核對。';return;}
+ const c=state.client,key=state.key,previous=c.policies,previousNeeds=c.needs;const next=JSON.parse(JSON.stringify(previous));
+ for(const p of next){const input=[...$('#coverage-review-rows').querySelectorAll('[data-quick-value]')].find(x=>x.dataset.quickValue===p.id),box=[...$('#coverage-review-rows').querySelectorAll('[data-quick-complete]')].find(x=>x.dataset.quickComplete===p.id);const raw=input.value.trim(),v=raw===''?null:Number(raw);if((v!==null&&(!Number.isFinite(v)||v<0))||(box.checked&&v===null)){status.textContent='確認完整的項目必須填有效金額；確定沒有保障請填 0。';return;}
+ p.cov={...(p.cov||{})};p.covEvidence={...(p.covEvidence||{})};if(v===null){delete p.cov[key];delete p.covEvidence[key];}else{const oldHi=p.cov[key]?.[1];if(oldHi!=null&&oldHi<v){status.textContent='原有給付區間上限小於本次金額，請到保單編輯頁先核對上下限。';return;}p.cov[key]=oldHi!=null?[v,oldHi]:[v];p.covEvidence[key]={complete:box.checked,source:'使用者逐張核對給付表（全部主附約'+(box.checked?'已完整核對':'尚未完整核對')+'）'};}
+ }
+ const goal=coverageGoalKeys[key],targetRaw=$('#coverage-review-target').value.trim(),target=targetRaw===''?null:Number(targetRaw);
+ if(goal&&target!==null&&(!Number.isFinite(target)||target<=0)){status.textContent='需求目標請填大於 0 的金額，或保留空白。';return;}
+ c.policies=next;if(goal){const keys=new Set(c.needs?.confirmedKeys||[]);if(target!==null)keys.add(goal);else keys.delete(goal);c.needs={...(c.needs||{}),[goal]:target,confirmedKeys:[...keys]};}
+ save.disabled=true;let ok;try{ok=await Store.save(c,true);}catch{ok=false;}finally{save.disabled=false;}if(ok===false){c.policies=previous;c.needs=previousNeeds;status.textContent='儲存失敗，原資料未變更，請重試。';return;}
+ $('#coverage-review').close();if(CL===c){renderPolicies(c);updateWs();}coverageReviewState=null;
+});
+
+let cropState=null,cropGeneration=0;
+async function openOcrCrop(index){
+ if(!CL||RO||$('#ocr-go').disabled||!refFiles[index])return;
+ const generation=++cropGeneration,clientId=CL.id,file=refFiles[index];$('#ocr-status').textContent='讀取裁切預覽…';
+ try{const bitmap=await createImageBitmap(file);if(generation!==cropGeneration||CL?.id!==clientId||refFiles[index]!==file||$('#ocr-go').disabled){bitmap.close();return;}
+ cropState?.bitmap?.close();cropState={bitmap,index,file,clientId,rotation:0};for(const [id,v]of [['x',0],['y',0],['w',100],['h',100]])$('#crop-'+id).value=v;$('#crop-status').textContent='框線內為保留範圍，可先轉正，再調整百分比。';drawOcrCrop();$('#ocr-crop').showModal();
+ }catch{ $('#ocr-status').textContent='無法預覽此格式；請改選 JPEG／PNG，或保留原圖直接辨識。';}
+}
+function cropCanvas(){const b=cropState.bitmap,r=cropState.rotation,swap=r%180!==0,canvas=document.createElement('canvas');const scale=Math.min(1,3200/Math.max(b.width,b.height));canvas.width=Math.round((swap?b.height:b.width)*scale);canvas.height=Math.round((swap?b.width:b.height)*scale);const ctx=canvas.getContext('2d');ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(r*Math.PI/180);ctx.drawImage(b,-b.width*scale/2,-b.height*scale/2,b.width*scale,b.height*scale);return canvas;}
+function cropBounds(canvas){const n=id=>Number($('#crop-'+id).value);return OCRImage.cropRect(canvas.width,canvas.height,{x:n('x'),y:n('y'),w:n('w'),h:n('h')});}
+function drawOcrCrop(){if(!cropState)return;try{const source=cropCanvas(),rect=cropBounds(source),out=$('#ocr-crop-preview'),scale=Math.min(1,900/source.width);out.width=Math.round(source.width*scale);out.height=Math.round(source.height*scale);const ctx=out.getContext('2d');ctx.drawImage(source,0,0,out.width,out.height);ctx.strokeStyle='#00be95';ctx.lineWidth=3;ctx.strokeRect(rect.x*scale,rect.y*scale,rect.w*scale,rect.h*scale);$('#crop-save').disabled=false;}catch{$('#crop-status').textContent='請填有效百分比，裁切範圍不可超出圖片。';$('#crop-save').disabled=true;}}
+for(const k of ['x','y','w','h'])$('#crop-'+k).addEventListener('input',drawOcrCrop);
+$('#crop-rotate').addEventListener('click',()=>{if(!cropState)return;cropState.rotation=(cropState.rotation+90)%360;for(const [id,v]of [['x',0],['y',0],['w',100],['h',100]])$('#crop-'+id).value=v;drawOcrCrop();});
+$('#crop-close').addEventListener('click',()=>$('#ocr-crop').close());
+$('#ocr-crop').addEventListener('close',()=>{cropGeneration++;cropState?.bitmap?.close();cropState=null;});
+$('#crop-save').addEventListener('click',async()=>{const state=cropState;if(!state||RO||CL?.id!==state.clientId||refFiles[state.index]!==state.file||$('#ocr-go').disabled)return;const button=$('#crop-save');button.disabled=true;try{const source=cropCanvas(),r=cropBounds(source),out=document.createElement('canvas');out.width=r.w;out.height=r.h;out.getContext('2d').drawImage(source,r.x,r.y,r.w,r.h,0,0,r.w,r.h);const blob=await new Promise((resolve,reject)=>out.toBlob(b=>b?resolve(b):reject(Error()),'image/png'));if(cropState!==state||CL?.id!==state.clientId||refFiles[state.index]!==state.file)return;const file=new File([blob],'cropped-'+state.file.name.replace(/\.[^.]+$/,'')+'.png',{type:'image/png'});URL.revokeObjectURL(refUrls[state.index]);refFiles[state.index]=file;refUrls[state.index]=URL.createObjectURL(file);resetOcrDrafts();resetOcrProgress();renderRefImages();$('#ocr-crop').close();$('#ocr-status').textContent='已使用裁切副本，請重新辨識；原相簿照片未變更。';}catch{$('#crop-status').textContent='裁切失敗，原圖未變更，請重新調整。';}finally{button.disabled=false;}});
+
 /* ---- policy editing ---- */
 $('#pol-list').addEventListener('click',e=>{
   if(RO) return;
@@ -1951,7 +2003,7 @@ $('#pol-list').addEventListener('input',e=>{
     const r=p.riders[Number(t.dataset.j)]; if(!r) return;
     const k=t.dataset.rf;
     if(k==='name'||k==='code')r.productRef=null;
-    if(k==='prem') r.prem=Math.max(0,Number(t.value)||0);
+    if(k==='prem') r.prem=t.value.trim()===''?null:Math.max(0,Number(t.value)||0);
     else if(k==='main') r.main=t.checked?1:0;
     else r[k]=t.value;
     Store.save(CL); refreshPolHead(p); updateWs(); return;
