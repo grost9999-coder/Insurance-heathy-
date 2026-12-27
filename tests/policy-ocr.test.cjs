@@ -1,4 +1,16 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const OCR=require('../www/policy-ocr');
+test('Chinese counts retain quantity units and reject arbitrary codes',()=>{
+ assert.deepEqual(OCR.amountCell('二單位'),{kind:'units',value:2,unit:'單位',monetary:false});
+ assert.deepEqual(OCR.amountCell('計劃拾伍'),{kind:'plan',value:15,unit:'計劃',monetary:false});
+ assert.equal(OCR.amountCell('SN單位'),null);assert.equal(OCR.amount('二單位'),null);
+ assert.equal(OCR.amountCell('100萬元').value,1000000);
+});
+test('application title retains only filled candidate rows and cannot establish coverage',()=>{
+ const d=OCR.parse('國華人壽\n人壽保險要保書\n收據號碼 1234567\n契約始期 89/06/21\n保險項目 保額 保費\n主約 國華人壽測試終身壽險 100萬元 4700\n國華人壽測試防癌保險附約 二單位 818\n國華人壽測試重大疾病保險附約\n疾病住院日額 1000');
+ assert.equal(d.type,'application');assert.equal(d.no,'');assert.equal(d.start,'');assert.deepEqual(d.cov,{});
+ assert.equal(d.riders.length,2);assert.equal(d.riders[1].amountMeta.value,2);assert.match(d.warnings.join(''),/申請內容/);
+ assert.equal(OCR.parse('保險單\n本保險單與要保書均為契約構成部分').type,'policy');
+});
 const {cover,endorsement}=require('./fixtures.cjs');
 test('table header prevents a quantity or payment term from becoming premium',()=>{
  const d=OCR.parse('保單號碼 N123456789\n保險項目 份數 保額 保費 繳費年限\n測試意外傷害保險附約 1 1,500,000 2,000 20\n合計保費 2,000');

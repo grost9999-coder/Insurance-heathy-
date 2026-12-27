@@ -125,3 +125,12 @@ test('manual coverage and goals are reachable from gap report and immediately pr
  const c=a.clients()[0];assert.equal(c.policies[0].cov.hospDaily[0],1000);assert.equal(c.needs.hospital,3000);assert.equal(c.needs.confirmed,true);
  }finally{a.dom.window.close();}
 });
+
+test('application draft saves privately and stays outside insured coverage and premiums',async()=>{
+ const application='國華人壽\n人壽保險要保書\n收據號碼 1234567\n保險項目 保額 保費\n主約 國華人壽測試終身壽險 100萬元 4700\n國華人壽測試防癌保險附約 二單位 818\n國華人壽測試重大疾病保險附約\n疾病住院日額 1000';
+ const a=await app([application]);await a.run(1);assert.equal(a.q('#ocr-type').value,'application');
+ a.q('#ocr-import').click();const saved=a.clients()[0];assert.equal(saved.policies.length,0);assert.equal(saved.applications.length,1);assert.equal(saved.applications[0].riders.length,2);assert.deepEqual(saved.applications[0].cov,{});
+ assert.match(a.q('#pol-list').textContent,/待核對的要保資料/);assert.match(a.q('#advisor-review').textContent,/已建檔 0 張/);assert.doesNotMatch(a.q('#stats').textContent,/5,518/);
+ a.q('[data-application-open]').click();assert.equal(a.q('#ocr-type').value,'application');assert.equal(a.q('[data-ocr-rider-amt]').value,'100萬元');
+ a.q('#ocr-import').click();assert.equal(a.clients()[0].applications.length,1);assert.equal(a.clients()[0].policies.length,0);a.dom.window.close();
+});
