@@ -23,3 +23,9 @@ Product names and face amounts still cannot establish every version's claim bene
 55 targeted tests passed. Browser UI QA using a fictitious policy confirmed that an entered daily benefit of NT$1,800 and confirmed goal of NT$3,000 yield a NT$1,200 gap, show an insufficient status, and render a matching planning direction without filling unrelated categories. Queued-image crop/rotation/cancellation and original-file preservation also pass UI tests.
 
 The initial full regression run found two database-fixture failures (the newly deployed vision migration needs the existing Supabase service_role, absent from local test mocks) and a missing generated PDF runtime after a clean checkout. Fixtures now model the real service role; the pinned PDF/OCR assets were generated before rerunning the affected tests.
+
+## Corrupted OCR rejection
+
+A subsequent user report showed severe mixed-symbol garbage. The parser now rejects long, severely fragmented Chinese OCR independently of the engine confidence score; scattered insurer names or insurance words cannot create policy identity, riders, amounts, or benefits from that rejected text. The import button is disabled and the save handler independently refuses such a draft. Valid pages in the same batch remain reviewable. Replacing the raw transcription with readable, verified text and reparsing removes the rejection; merely editing a name or number does not.
+
+This is a conservative corruption heuristic, not a recognition-accuracy certificate, and it does not repair the underlying handwritten-photo OCR. Engine scores are explicitly labelled as not accuracy percentages. No rejected transcription is saved into a customer record.

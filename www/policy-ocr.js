@@ -51,6 +51,21 @@
     if(cells.length<2||cells.length>3||numeric(cells[0])===null||amount(cells[1])===null||(cells[2]&&!/^\d{1,3}(?:年)?$/.test(cells[2])))return {...out,ambiguous:cells.length>0};
     out.amt=cells[0].replace(/^計[劃畫]/,'計劃 ');out.prem=amount(cells[1]);if(cells[2])out.term=cells[2].replace(/年$/,'')+'年';return out;
   }
+  // Reject severely corrupted Traditional-Chinese OCR, independent of engine confidence.
+  // Passing this check is not proof of accuracy; numeric fields still require review.
+  function assessText(text){
+    const raw=normalize(text),compact=raw.replace(/\s/g,''),length=[...compact].length;
+    const cjk=(compact.match(/[\u3400-\u9fff]/g)||[]).length;
+    const latin=(compact.match(/[A-Za-z]/g)||[]).length;
+    const symbols=(compact.match(/[^A-Za-z0-9\u3400-\u9fff]/g)||[]).length;
+    const cues=['保單','保險','險種','保費','保額','被保險人','要保人','契約','住院','身故','附約','繳費'].filter(x=>compact.includes(x)).length;
+    const lines=raw.split('\n').map(x=>x.trim()).filter(Boolean);
+    const fragmented=lines.filter(x=>{const ch=(x.match(/[\u3400-\u9fff]/g)||[]).length;return ch<3&&/[A-Za-z_~^|\\]/.test(x);}).length;
+    const reasons=[];
+    if(length>=120&&cjk/length<0.32&&latin/length>0.22&&symbols/length>0.14)reasons.push('大量不成句的英文字母與符號，中文表格文字無法可靠辨讀');
+    if(length>=180&&lines.length>=12&&fragmented/lines.length>0.55&&cjk/length<0.42&&cues<3)reasons.push('大部分列已破碎，無法辨認保單欄位與列對應');
+    return {usable:reasons.length===0,reasons};
+  }
   function parse(text){
     const t=normalize(text), lines=t.split('\n').map(s=>s.trim()).filter(Boolean);
     const compact=t.replace(/\s/g,'');
@@ -65,6 +80,7 @@
     const field=label=>{const re=new RegExp('(?:'+label+')\\s*:?\\s*([^\\n]{1,70})');return(t.match(re)||[])[1]||'';};
     const person=label=>{const value=field(label+'(?:姓名)?').replace(/^姓名\s*:?\s*/, '').split(/\s|契約|民國|性別|被保險人|要保人/)[0];return /^[\u3400-\u9fff]{2,5}$/.test(value)&&!/(?:保險|要保|契約|保單)/.test(value)?value:'';};
     const draft={type:endorsement?'endorsement':application?'application':'policy',insurer:company,no:application?'':no,name:'',prem:null,freq:/月繳|每(?:1|一|壹)個月/.test(compact)?'月繳':/季繳|每(?:3|三|參)個月/.test(compact)?'季繳':/半年繳|每(?:6|六|陸)個月/.test(compact)?'半年繳':/年繳|每(?:12|十二|拾貳)個月/.test(compact)?'年繳':'',start:'',insured:person('被保險人'),holder:person('要保人'),riders:[],cov:{},notes:[],warnings:[]};
+    const assessment=assessText(t);if(!assessment.usable){draft.recognition=assessment;draft.insurer='';draft.no='';draft.insured='';draft.holder='';draft.freq='';draft.warnings.push('辨識失敗：'+assessment.reasons.join('；')+'。未擷取或推估任何保額、保費與保障；請裁切重試，或改用手動新增。');return draft;}
     if(application)draft.warnings.push('這是要保書，記載的是申請內容；收據號碼不是保單號碼，保險期間不是已承保證明。請以核發保單及後續批註核對，不列為已確認保障。');
     if(endorsement){
       draft.endorsementDate=date((t.match(/(?:本次變更自|變更生效日)[^\n]{0,40}/)||[])[0]||'');
@@ -134,6 +150,7 @@
   }
   // Only explicit benefit labels qualify. A product insured amount/plan is never substituted.
   function benefits(text,fields=[]){
+    if(!assessText(text).usable)return {};
     const aliases={death:['一般身故','一般身故保險金','身故保險金'],accDeath:['意外身故','意外身故保險金'],cancerDeath:['癌症身故'],hospDaily:['疾病住院日額','醫療住院日額','住院日額'],accHosp:['意外住院日額'],cancerHosp:['癌症住院日額'],medExp:['醫療雜費','醫療雜費限額','住院醫療雜費限額'],roomDiff:['病房費差額','住院病房費差額'],hospSurgery:['疾病住院手術'],outSurgery:['疾病門診手術'],accSurgery:['意外手術'],cancerSurgery:['癌症手術'],cancerChemo:['癌症化學治療'],cancerRadio:['癌症放射治療'],cancerTarget:['癌症標靶治療'],surgery:['手術給付'],major:['重大疾病一次金'],criticalIllness:['重大傷病一次金'],cancerLump:['癌症一次金'],accMed:['意外醫療限額','意外傷害醫療限額']};
     for(const f of fields){const name=f.n.replace(/[（(].*$/,'').trim();(aliases[f.k]||=[]).push(name);}
     const labels=Object.entries(aliases).flatMap(([key,names])=>[...new Set(names)].map(name=>({key,name}))).sort((a,b)=>b.name.length-a.name.length);
@@ -182,6 +199,6 @@
     out.cov=out.cov||{};for(const [k,v]of Object.entries(incoming.cov||{}))if(!out.cov[k])out.cov[k]=v;
     return out;
   }
-  function quality(text){const d=parse(text);return -d.warnings.filter(w=>/欄位順序|高於文件合計|不一致/.test(w)).length*3+(d.no?3:0)+(d.insurer?1:0)+(d.start?1:0)+(d.type==='endorsement'?3:0)+d.riders.length+d.riders.filter(r=>r.prem!==null).length*2;}
-  return {normalize,key,amount,countNumber,amountCell,identityCompatible,validDate,parse,pages,merge,quality,benefits};
+  function quality(text){if(!assessText(text).usable)return -1000;const d=parse(text);return -d.warnings.filter(w=>/欄位順序|高於文件合計|不一致/.test(w)).length*3+(d.no?3:0)+(d.insurer?1:0)+(d.start?1:0)+(d.type==='endorsement'?3:0)+d.riders.length+d.riders.filter(r=>r.prem!==null).length*2;}
+  return {normalize,key,amount,countNumber,amountCell,identityCompatible,validDate,parse,pages,merge,quality,benefits,assessText};
 });

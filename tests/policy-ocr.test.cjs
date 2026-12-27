@@ -90,3 +90,10 @@ test('insurer header and dividend boilerplate are not mistaken for a rider',()=>
  const product=OCR.parse('保險公司：南山人壽\n商品名稱：南山人壽終身醫療保險');
  assert.equal(product.riders.length,1);assert.equal(product.riders[0].name,'南山人壽終身醫療保險');
 });
+test('severely corrupted Chinese OCR cannot manufacture policy identity, amounts or riders from scattered cues',()=>{
+ const noise=Array.from({length:24},(_,i)=>'guwnamERe) TM & % | __ ~ o|Heww 說人讓 '+i).join('\n')+'\n養老保險附約 年期 萬元 元\n國華人壽 保單號碼 A123456789';
+ const q=OCR.assessText(noise);assert.equal(q.usable,false);const d=OCR.parse(noise);assert.equal(d.insurer,'');assert.equal(d.no,'');assert.deepEqual(d.riders,[]);assert.deepEqual(d.cov,{});assert.match(d.warnings[0],/辨識失敗/);assert.equal(OCR.quality(noise),-1000);
+});
+test('readable Chinese tables with English codes and numeric columns are not mistaken for garbage',()=>{
+ const text='南山人壽\n保單號碼 N123456789\n險種名稱 保額 保費\n'+Array.from({length:20},()=> '住院醫療保險附約 HS 15 5000').join('\n');assert.equal(OCR.assessText(text).usable,true);
+});

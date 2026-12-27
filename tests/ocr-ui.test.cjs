@@ -3,7 +3,7 @@ const {test}=require('node:test');const assert=require('node:assert/strict');con
 const source=fs.readFileSync('www/index.html','utf8').replace('const REQUIRE_PRIVATE_VAULT=true;','const REQUIRE_PRIVATE_VAULT=false;');
 const tick=()=>new Promise(r=>setTimeout(r,5));
 async function app(texts,{native=true,catalog=false,terms=false,seed=null}={}){
- const dom=new JSDOM(source.replace(/<script[\s\S]*?<\/script>/g,''),{url:'https://example.test/',runScripts:'outside-only'});const w=dom.window;w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.scrollTo=()=>{};w.URL.createObjectURL=()=> 'blob:test';w.URL.revokeObjectURL=()=>{};w.confirm=()=>true;
+ const dom=new JSDOM(source.replace(/<script[\s\S]*?<\/script>/g,''),{url:'https://example.test/',runScripts:'outside-only'});const w=dom.window;w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.scrollTo=()=>{};w.URL.createObjectURL=()=> 'blob:test';w.URL.revokeObjectURL=()=>{};w.confirm=()=>true;w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
  if(seed)w.localStorage.setItem('policy-checkup-clients-v2',seed);
  let workerOptions;let count=0;const recognize=async()=>{const text=texts[count++];if(text instanceof Error)throw text;return {text,confidence:95};};
  if(native)w.Capacitor={isNativePlatform:()=>true,isPluginAvailable:()=>true,registerPlugin:()=>({recognize,isSupported:async()=>({supported:true})})};
@@ -118,10 +118,10 @@ test('manual coverage and goals are reachable from gap report and immediately pr
  const a=await app([cover]);try{await a.run(1);a.q('#ocr-import').click();
  const gapTab=a.q('[data-tab="gaps"]')||a.q('[data-tab="gap"]');if(gapTab)gapTab.click();
  assert.match(a.q('#gap-advisor-review').textContent,/完成缺口分析，還差哪些資料/);
- a.q('#gap-advisor-review [data-review-coverage="hospDaily"]').click();const amount=a.q('#pol-list [data-k="hospDaily"][data-j="0"]');assert.ok(amount);amount.value='1000';amount.dispatchEvent(new a.w.Event('input',{bubbles:true}));
+ a.q('#gap-advisor-review [data-review-coverage="hospDaily"]').click();assert.equal(a.q('#coverage-review').open,true);const amount=a.q('[data-quick-value]');assert.ok(amount);amount.value='1000';a.q('[data-quick-complete]').checked=true;a.q('#coverage-review-target').value='3000';a.q('#coverage-review-save').click();await tick();assert.equal(a.q('#coverage-review').open,false);
  a.q('#gap-advisor-review [data-review-needs]').click();assert.equal(a.q('#need-hospital').closest('details').open,true);assert.equal(a.q('#t-overview').hidden,false);
- a.q('#need-hospital').value='3000';a.q('#need-hospital').dispatchEvent(new a.w.Event('input',{bubbles:true}));a.q('#needs-confirm').click();await tick();
- assert.match(a.q('#gap-advisor-review').textContent,/差額 2,000 元/);assert.match(a.q('#gap-advisor-review').textContent,/估算缺口 2,000 元/);assert.match(a.q('#gap-advisor-review').textContent,/手動核對輸入/);
+ a.q('#need-hospital').value='3000';a.q('#need-hospital').dispatchEvent(new a.w.Event('input',{bubbles:true}));assert.deepEqual(a.clients()[0].needs.confirmedKeys,[]);a.q('#needs-confirm').click();await tick();
+ assert.match(a.q('#gap-advisor-review').textContent,/差額 2,000 元/);assert.match(a.q('#gap-advisor-review').textContent,/估算缺口 2,000 元/);assert.match(a.q('#gap-advisor-review').textContent,/使用者逐張核對給付表/);
  const c=a.clients()[0];assert.equal(c.policies[0].cov.hospDaily[0],1000);assert.equal(c.needs.hospital,3000);assert.equal(c.needs.confirmed,true);
  }finally{a.dom.window.close();}
 });
@@ -151,4 +151,12 @@ test('local crop changes only queued copy, rotation and crop bounds apply, cance
  const file=new a.w.File(['original'],'source.jpg',{type:'image/jpeg'});Object.defineProperty(a.q('#ref-file'),'files',{configurable:true,value:[file]});a.q('#ref-file').dispatchEvent(new a.w.Event('change'));
  a.q('#ref-box .ref-item button').click();await tick();assert.equal(a.q('#ocr-crop').open,true);a.q('#crop-x').value='50';a.q('#crop-y').value='25';a.q('#crop-w').value='50';a.q('#crop-h').value='75';a.q('#crop-save').click();await tick();assert.deepEqual(outputSize,[500,600]);assert.equal(file.name,'source.jpg');assert.equal(file.size,8);assert.match(a.q('#ref-box').textContent,/cropped-source.png/);assert.equal(a.q('#ocr-crop').open,false);
  a.q('#ref-box .ref-item button').click();await tick();a.q('#crop-rotate').click();assert.equal(a.q('#ocr-crop-preview').width,800);a.q('#crop-close').click();assert.match(a.q('#ref-box').textContent,/cropped-source.png/);a.dom.window.close();
+});
+test('high-confidence garbage is an OCR failure and cannot be imported even with manual field edits',async()=>{
+ const noise=Array.from({length:25},()=> 'guwnamERe) TM & % | __ ~ o|Heww 說人讓').join('\n')+'\n國華人壽\n養老保險附約';
+ const a=await app([noise]);await a.run(1);assert.match(a.q('#ocr-status').textContent,/辨識失敗/);assert.equal(a.q('#ocr-import').disabled,true);assert.equal(a.q('#ocr-riders').querySelectorAll('.ocr-rider-row').length,0);assert.equal(a.clients()[0].policies.length,0);assert.doesNotMatch(a.q('#ocr-status').textContent,/平均信心/);
+ a.q('#ocr-no').value='MANUAL123';a.q('#ocr-insurer').value='國華人壽';a.q('#ocr-name').value='人工修正名稱';a.q('#ocr-import').disabled=false;a.q('#ocr-import').click();assert.equal(a.clients()[0].policies.length,0);assert.match(a.q('#ocr-import-result').textContent,/大量亂碼/);a.q('#ocr-text').value=cover;a.q('#ocr-reparse').click();assert.equal(a.q('#ocr-import').disabled,false);a.q('#ocr-import').click();assert.equal(a.clients()[0].policies.length,1);a.dom.window.close();
+});
+test('unreadable page never taints another readable document in the same batch',async()=>{
+ const noise=Array.from({length:25},()=> 'guwnamERe) TM & % | __ ~ o|Heww 說人讓').join('\n');const a=await app([noise,cover]);await a.run(2);assert.equal(a.q('#ocr-doc').options.length,2);assert.equal(a.q('#ocr-import').disabled,true);a.q('#ocr-doc').value='1';a.q('#ocr-doc').dispatchEvent(new a.w.Event('change'));assert.equal(a.q('#ocr-import').disabled,false);a.q('#ocr-import').click();assert.equal(a.clients()[0].policies.length,1);assert.equal(a.clients()[0].policies[0].no,'N123456789');a.dom.window.close();
 });
