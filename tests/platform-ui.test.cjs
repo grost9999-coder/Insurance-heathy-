@@ -12,7 +12,7 @@ async function waitFor(check) {
   }
   throw Error("UI timeout");
 }
-async function app(seed) {
+async function app(seed, {passwordless=false}={}) {
   const dom = new JSDOM(source.replace(/<script[\s\S]*?<\/script>/g, ""), {
       url: "https://example.test/",
       runScripts: "outside-only",
@@ -48,7 +48,7 @@ async function app(seed) {
   ])
     w.eval(fs.readFileSync("www/" + file, "utf8"));
   w.eval(
-    source.match(/<script>([\s\S]*?)<\/script>/)[1] +
+    (passwordless?source:source.replace("const REQUIRE_PRIVATE_VAULT=false;", "const REQUIRE_PRIVATE_VAULT=true;")).match(/<script>([\s\S]*?)<\/script>/)[1] +
       ";window.__platformTest={Store,getController:()=>vaultController};",
   );
   await pause();
@@ -169,7 +169,7 @@ test("advisor mode requires customer consent; password change checks current pas
     a.dom.window.close();
   }
 });
-test("production bootstrap fails closed when vault component is unavailable", async () => {
+test("opt-in vault bootstrap fails closed when vault component is unavailable", async () => {
   const dom = new JSDOM(source.replace(/<script[\s\S]*?<\/script>/g, ""), {
       url: "https://example.test",
       runScripts: "outside-only",
@@ -180,7 +180,7 @@ test("production bootstrap fails closed when vault component is unavailable", as
     w.TextDecoder = TextDecoder;
     w.eval(fs.readFileSync("www/insurance-guide.js", "utf8"));
     w.eval(fs.readFileSync("www/policy-ocr.js", "utf8"));
-    w.eval(source.match(/<script>([\s\S]*?)<\/script>/)[1]);
+    w.eval(source.replace("const REQUIRE_PRIVATE_VAULT=false;", "const REQUIRE_PRIVATE_VAULT=true;").match(/<script>([\s\S]*?)<\/script>/)[1]);
     await pause();
     assert.match(w.document.querySelector("#where").textContent, /停止讀取/);
     assert.equal(w.document.querySelector("#newc").hidden, true);
@@ -344,4 +344,32 @@ test("first-time visitors can select either audience without membership or subsc
       assert.equal(a.q("#clist").querySelectorAll(".crow").length, 0);
     } finally { a.dom.window.close(); }
   }
+});
+
+test('default passwordless bootstrap retains roles and local records without a vault gate',async()=>{
+ const record={id:'local-family',name:'合成家人',workspace:'family',assume:{income:null},policies:[]};
+ const a=await app([record],{passwordless:true});try{
+  await waitFor(()=>a.q('.platform-toolbar'));
+  assert.equal(a.q('.vault-screen'),null);assert.equal(a.q('input[data-password]'),null);
+  assert.match(a.q('#clist').textContent,/合成家人/);assert.match(a.q('#where').textContent,/未加密/);
+  const buttons=[...a.q('.platform-toolbar').querySelectorAll('button')];assert.equal(buttons.filter(b=>b.dataset.workspace).length,2);
+  assert.ok(!buttons.some(b=>/變更資料庫密碼|立即上鎖/.test(b.textContent)));
+  a.q('#newc-name').value='新增合成家人';a.q('#newc').dispatchEvent(new a.w.Event('submit',{cancelable:true,bubbles:true}));
+  assert.equal(JSON.parse(a.w.localStorage.getItem('policy-checkup-clients-v2')).length,2);
+  assert.equal(a.w.localStorage.getItem('policy-private-vault-v1'),null);
+ }finally{a.dom.window.close();}
+});
+test('old encrypted records require their original password once and are retained unchanged',async()=>{
+ const a=await app([],{passwordless:true});try{
+  const old={id:'encrypted-old',name:'合成舊資料',assume:{income:null},policies:[]};
+  const vault=new a.w.PolicyPrivateVault.Vault(a.w.localStorage);await vault.create('Synthetic-test-passphrase-123',[old]);await vault.lock();
+  const original=a.w.localStorage.getItem('policy-private-vault-v1');let recovered=false;
+  await a.w.PolicyVaultUI.recoverToLocal({onRecovered:()=>{recovered=true;}});
+  const dialog=a.q('dialog[open]'),form=dialog.querySelector('form'),input=dialog.querySelector('input');
+  input.value='Incorrect-passphrase-123';form.dispatchEvent(new a.w.Event('submit',{cancelable:true}));
+  await waitFor(()=>!dialog.querySelector('[type=submit]').disabled);assert.equal(recovered,false);assert.equal(a.w.localStorage.getItem('policy-checkup-clients-v2'),'[]');
+  input.value='Synthetic-test-passphrase-123';form.dispatchEvent(new a.w.Event('submit',{cancelable:true}));await waitFor(()=>recovered);
+  assert.equal(JSON.parse(a.w.localStorage.getItem('policy-checkup-clients-v2'))[0].name,'合成舊資料');
+  assert.equal(a.w.localStorage.getItem('policy-private-vault-v1'),original);
+ }finally{a.dom.window.close();}
 });

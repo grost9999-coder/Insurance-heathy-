@@ -1,6 +1,25 @@
 (function (root) {
   "use strict";
   root.PolicyVaultUI = {
+    async recoverToLocal({onRecovered}) {
+      const dialog=document.createElement('dialog');dialog.className='platform-panel';
+      dialog.innerHTML='<form><h2>讀取原有加密資料</h2><p>原資料仍受舊密碼保護。輸入一次後，將資料複製到此裝置的免密碼儲存區；原加密資料保留不刪除，同編號的現有資料不覆蓋。</p><label>原資料庫密碼<input type="password" autocomplete="current-password" required></label><button class="btn primary" type="submit">讀取並保存在此裝置</button><button class="btn" data-cancel type="button">取消</button><p role="status"></p></form>';
+      document.body.append(dialog);dialog.showModal();dialog.onclose=()=>dialog.remove();
+      dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();
+      dialog.querySelector('form').onsubmit=async e=>{
+        e.preventDefault();const button=dialog.querySelector('[type=submit]'),status=dialog.querySelector('[role=status]'),vault=new PolicyPrivateVault.Vault(localStorage);button.disabled=true;
+        try {
+          await vault.unlock(dialog.querySelector('input').value);
+          const current=JSON.parse(localStorage.getItem('policy-checkup-clients-v2')||'[]');
+          if(!Array.isArray(current)||current.some(c=>!c||typeof c.id!=='string'))throw Error('資料格式錯誤');
+          const merged=new Map(current.map(c=>[c.id,c]));for(const c of vault.records)if(!merged.has(c.id))merged.set(c.id,c);
+          localStorage.setItem('policy-checkup-clients-v2',JSON.stringify([...merged.values()]));
+          if(vault.records.length)localStorage.setItem('policy-workspace-mode',vault.records[0].workspace==='family'?'family':'advisor');
+          dialog.querySelector('input').value='';await vault.lock();dialog.close();await onRecovered();
+        } catch(error) {status.textContent='讀取未完成，請確認原密碼與裝置儲存空間；原加密資料仍保留。';}
+        finally {await vault.lock();button.disabled=false;}
+      };
+    },
     async open({ onUnlock, onLock }) {
       const vault = new PolicyPrivateVault.Vault(localStorage),
         legacyKey = "policy-checkup-clients-v2";

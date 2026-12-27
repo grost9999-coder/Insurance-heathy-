@@ -83,7 +83,7 @@
   root.PolicyPlatformUI = {
     mount({ vault, getClients, render, closeClient }) {
       let workspace =
-          localStorage.getItem("policy-workspace-mode") || "family",
+          localStorage.getItem("policy-workspace-mode") || (getClients().some(c=>!c.workspace||c.workspace==="advisor")?"advisor":"family"),
         api = null,
         ent = null,
         dialog = null,
@@ -133,11 +133,16 @@
         modeChooser.append(b);
       }
       const community = btn("問答・業務名錄・私訊", () => openPlatform());
-      toolbar.append(
-        community,
+      toolbar.append(community);
+      if (vault) toolbar.append(
         btn("變更資料庫密碼", () => vault.changePassword()),
         btn("立即上鎖", () => vault.lock()),
       );
+      else {
+        toolbar.append(text("p", "目前免密碼使用，保單僅保存在此裝置，未加密。", "platform-note"));
+        if (root.PolicyPrivateVault && new PolicyPrivateVault.Vault(localStorage).exists())
+          toolbar.append(btn("讀取原有加密資料", () => PolicyVaultUI.recoverToLocal({onRecovered: () => location.reload()})));
+      }
       function applyLabels() {
         const family = workspace === "family";
         introTitle.textContent = family ? "自己與家人的保障，一起看懂" : "客戶的保障與需求，一次整理";
@@ -203,7 +208,7 @@
       async function ensureAPI() {
         if (api) return api;
         if (!root.PolicyPlatform || !root.PolicyPlatformConfig?.enabled)
-          throw Error("雲端會員平台尚未啟用；本機加密保單可繼續使用。");
+          throw Error(vault?"雲端會員平台尚未啟用；本機加密保單可繼續使用。":"雲端會員平台尚未啟用；本機保單整理可繼續使用。");
         api = new PolicyPlatform.Platform(PolicyPlatformConfig);
         return api;
       }
@@ -782,6 +787,7 @@
             safe(status, async () => {
               if (!checkedRemote || !overwrite.checked)
                 throw Error("請先檢查雲端版本並確認備份");
+              if (!vault?.vault?.key) throw Error("免密碼模式無法上傳加密備份，請使用本機匯出；不會上傳未加密保單。");
               const result = await api.uploadVault(
                 await vault.vault.export(),
                 remote?.revision || 0,
@@ -861,15 +867,15 @@
               await api.deleteAccount();
               await api.signOut();
               dialog?.close();
-              await vault.lock();
+              await vault?.lock?.();
             }),
           ),
         );
         host.append(
-          btn("登出會員並上鎖", async () => {
+          btn(vault ? "登出會員並上鎖" : "登出會員", async () => {
             await api.signOut();
             dialog?.close();
-            await vault.lock();
+            await vault?.lock?.();
           }),
         );
       }

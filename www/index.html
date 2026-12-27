@@ -1004,34 +1004,14 @@ function exampleClient(){
 }
 
 /* ================= storage ================= */
-const REQUIRE_PRIVATE_VAULT=true;
+const REQUIRE_PRIVATE_VAULT=false;
 let vaultController=null,platformUI=null;
 const Store={
   mode:'local', col:null, clients:[], timers:{},
   async init(onChange){
     this.onChange=onChange;
     if(REQUIRE_PRIVATE_VAULT){if(!vaultController?.vault.key)throw Error("資料庫尚未解鎖");this.mode="vault";this.clients=vaultController.vault.records;return;}
-    let db=null,user=null;
-    try{ [db,user]=await Promise.all([use('db'),use('user')]); }catch(e){}
-    if(db&&user){
-      try{
-        const id=await user.id();
-        this.col=db.collection('data/users/'+id);
-        this.mode='db';
-        await new Promise(res=>{
-          let done=false; const fin=()=>{ if(!done){ done=true; res(); } };
-          const t=setTimeout(()=>{ this.mode='local'; this.col=null; this.loadLocal(); fin(); },10000);
-          this.col.onSnapshot(snap=>{
-            clearTimeout(t);
-            const list=[];
-            snap.docs.forEach(d=>{ try{ const j=d.data()&&d.data().json; if(j){ const c=JSON.parse(j); if(c&&c.id) list.push(c); } }catch(e){} });
-            this.merge(list); fin(); this.onChange();
-          },()=>{ clearTimeout(t); this.mode='local'; this.col=null; this.loadLocal(); fin(); });
-        });
-        return;
-      }catch(e){ this.mode='local'; this.col=null; }
-    }
-    this.loadLocal();
+    this.mode="local";this.loadLocal();
   },
   loadLocal(){
     try{ const s=localStorage.getItem(LS_KEY); if(s){ const a=JSON.parse(s); if(Array.isArray(a)) this.clients=a.filter(c=>c&&c.id); } }catch(e){}
@@ -1461,7 +1441,7 @@ function renderHome(){
     '<span class="sub">'+c.policies.length+' 張保單 · 年繳 '+(R.premiumKnown?nf(totalAnnual(c))+' 元':'待確認')+' · 更新 '+ymd(c.updated||Date.now())+(c.note?' · '+esc(c.note):'')+'</span></button><button class="btn danger sm" type="button" data-del="'+esc(c.id)+'">刪除</button></li>').join('')
     :'<li class="empty">'+(platformUI?(q?'沒有符合的姓名。':'此分類尚無健檢資料。可在下方新增，或切換上方分類查看原有紀錄。'):(Store.clients.length?'沒有符合的客戶。':'還沒有客戶。在下方新增第一位，或加入範例客戶看看報告長什麼樣子。'))+'</li>';
   platformUI?.refreshQuota(Store.clients.length);
-  $('#where').textContent=Store.mode==='vault'?'已加密儲存在此裝置；請保留加密備份':Store.mode==='db'?'資料存在你的帳號，只有你看得到':'資料存在這個裝置上，請定期匯出備份';
+  $('#where').textContent=Store.mode==='vault'?'已加密儲存在此裝置；請保留加密備份':Store.mode==='db'?'資料存在你的帳號，只有你看得到':'免密碼模式：資料存在這個裝置上，未加密；請定期匯出備份';
 }
 
 /* ================= navigation ================= */
@@ -2136,7 +2116,7 @@ async function boot(){
       if(fresh&&fresh!==CL&&(fresh.updated||0)>(CL.updated||0)){ CL=fresh; renderPolicies(CL); updateWs(); }
     }
   });
-  if(REQUIRE_PRIVATE_VAULT&&!platformUI)platformUI=PolicyPlatformUI.mount({vault:vaultController,getClients:()=>Store.clients,render:renderHome,closeClient:goHome});
+  if(!platformUI&&window.PolicyPlatformUI)platformUI=PolicyPlatformUI.mount({vault:vaultController,getClients:()=>Store.clients,render:renderHome,closeClient:goHome});
   renderHome();
 }
 window.addEventListener('hashchange',()=>{ if(location.hash==='#view'&&!RO){ CL=null; showSection('v-lock'); } else if(location.hash!=='#view'&&$('#v-lock').hidden===false){ boot(); } });
