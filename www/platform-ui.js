@@ -944,6 +944,10 @@
         }
       }
       return {
+        visionJobs: (request) => {
+          if (!api?.user) return Promise.reject(Error('請先到會員平台登入並完成信箱驗證。'));
+          return api.visionJobs(request);
+        },
         mode: () => workspace,
         visible: (clients) =>
           clients.filter((c) => (c.workspace || "advisor") === workspace),

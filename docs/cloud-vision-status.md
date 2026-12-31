@@ -24,3 +24,8 @@ Response carries structured rows, raw source evidence, nullable amounts/premiums
 ## Remaining release work
 
 After usable API credit is confirmed: repeat the approved redacted real-photo test, compare each row visually, add the reviewed cloud draft to the App's import flow with explicit consent and usable authentication, verify on iPhone, then publish. No TestFlight rebuild or new Site deployment was made for this backend-only change.
+
+
+## 2027-01-01 staged queue update
+
+The `policy-vision-jobs` and `policy-vision-worker` functions, private durable queue, Vault worker authentication, minute scheduler and hourly expiry cleanup have been deployed. Queue remains disabled; there are no submitted customer jobs. The gated web panel now supports per-page consent, stable request UUID after network errors, status recovery, explicit retry and draft review. It is not enabled for users and no new paid inference has run. See `docs/vision-jobs.md` for constraints and remaining accuracy/member/HTTP-load release gates.

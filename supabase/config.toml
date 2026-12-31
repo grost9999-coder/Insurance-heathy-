@@ -6,3 +6,11 @@ verify_jwt = false
 [functions.policy-vision]
 # Auth.getUser validates members; short-lived, server-counted grants permit owner QA.
 verify_jwt = false
+
+[functions.policy-vision-jobs]
+# Auth.getUser validates the verified member; ownership is taken only from that JWT.
+verify_jwt = false
+
+[functions.policy-vision-worker]
+# A dedicated random scheduler token is validated against a server-only hash.
+verify_jwt = false

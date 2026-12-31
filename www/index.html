@@ -612,6 +612,7 @@ details[open]>summary{margin-bottom:12px}
 <script src="platform-config.js"></script>
 <script src="platform-client.js"></script>
 <script src="platform-ui.js"></script>
+<script src="vision-jobs-ui.js"></script>
 <script>
 'use strict';
 /* ================= constants ================= */
@@ -1955,6 +1956,7 @@ $('#ocr-go').addEventListener('click',async()=>{
     if(failures.length)st.textContent+=' '+failures.join('；')+'。成功頁面已保留，失敗頁面請重新選取。';
   }catch(err){if(generation===ocrGeneration){st.className='status err';st.textContent=err.message||'辨識失敗，請改用手動新增。';}}finally{btn.disabled=false;fileInput.disabled=false;cameraInput.disabled=false;$('#ref-clear').disabled=false;$('#ocr-stop').hidden=true;renderRefImages();}
 });
+if(window.PolicyVisionJobsUI)PolicyVisionJobsUI.mount({host:$('#ocr-engine'),enabled:!!(window.PolicyPlatformConfig?.enabled&&window.PolicyPlatformConfig?.visionJobsEnabled),request:request=>{if(!platformUI)throw Error('會員平台尚未啟用');return platformUI.visionJobs(request);},getFiles:()=>refFiles,getContext:()=>CL&&!RO?{id:CL.id}:null,toDraft:x=>PolicyPlatform.visionToDraft(x),onDraft:(draft,clientId)=>{if(!CL||RO||CL.id!==clientId)return;ocrClientId=clientId;ocrDocuments=[draft];ocrIndex=0;renderOcrDraft();$('#ocr-engine').textContent='本次引擎：雲端影像辨識；請逐欄核對，尚未匯入。';$('#ocr-preview').scrollIntoView?.({block:'start'});}});
 $('#ocr-name').addEventListener('input',e=>{const main=document.querySelector('[data-ocr-rider-main]:checked');const row=main&&main.closest('.ocr-rider-row');if(row)row.querySelector('[data-ocr-rider-name]').value=e.target.value;});
 document.addEventListener('change',e=>{if(e.target.matches('[data-ocr-rider-main]')){const row=e.target.closest('.ocr-rider-row');if(row)$('#ocr-name').value=row.querySelector('[data-ocr-rider-name]').value;}});
 $('#ocr-cancel').addEventListener('click',()=>{$('#ocr-preview').hidden=true;ocrDraft=null;ocrDocuments=[];});

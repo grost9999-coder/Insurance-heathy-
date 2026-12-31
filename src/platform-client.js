@@ -1,4 +1,5 @@
 import { resolveRegion } from "../supabase/functions/_shared/region-geometry.mjs";
+import { toDraft } from "../supabase/functions/policy-vision/extraction.mjs";
 import { createClient } from "@supabase/supabase-js";
 const REGIONS = [
   "臺北市",
@@ -103,6 +104,18 @@ class Platform {
   uid() {
     if (!this.user) throw Error("請先登入會員");
     return this.user.id;
+  }
+  async visionJobs(request) {
+    this.uid();
+    // Consent belongs to each submission, never to account registration.
+    if (request.action === 'submit' && (request.consent !== true || request.redacted !== true || request.retentionConsent !== true))
+      throw Error('請先遮蔽個資，並同意這一頁的雲端辨識與最多 24 小時暫存');
+    const out = await this.db.functions.invoke('policy-vision-jobs', { body: request });
+    if (out.error) {
+      let detail; try { detail = await out.error.context?.json(); } catch {}
+      throw Error(detail?.error || '雲端任務連線失敗，請稍後更新狀態');
+    }
+    return out.data;
   }
   async entitlement() {
     this.uid();
@@ -415,4 +428,4 @@ class Platform {
     return region;
   }
 }
-globalThis.PolicyPlatform = { Platform, REGIONS, publicKey };
+globalThis.PolicyPlatform = { Platform, REGIONS, publicKey, visionToDraft: toDraft };
