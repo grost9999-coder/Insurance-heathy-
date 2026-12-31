@@ -431,12 +431,30 @@ details[open]>summary{margin-bottom:12px}
     <div class="actions" style="margin-top:6px;align-items:center"><button id="save-now" class="btn sm" type="button">立即儲存</button><span id="saved" class="where" role="status">變更會自動儲存</span></div>
     <button class="btn sm" type="button" data-open-guide>看懂保險與理賠</button>
     <nav class="tabs" role="tablist" aria-label="檢視">
+      <button role="tab" data-tab="intake" id="tab-intake">快速整理</button>
       <button role="tab" data-tab="overview">總覽</button>
       <button role="tab" data-tab="gaps">缺口</button>
       <button role="tab" data-tab="policies">保單</button>
       <button role="tab" data-tab="timeline">逐年</button>
       <button role="tab" data-tab="share" id="tab-share">分享</button>
     </nav>
+
+    <section id="t-intake" class="view" hidden>
+      <div class="card hero"><p class="eyebrow">現場整理工作台</p><h2>先整理保單，再討論保障</h2><p>批次拍照或選圖 → 核對主附約 → 查看保障與保費摘要。手寫與模糊欄位請對照原圖確認。</p>
+      <div class="actions"><button type="button" class="btn primary" data-intake-photo="camera">拍攝保單</button><button type="button" class="btn" data-intake-photo="files">多張照片辨識</button><button type="button" class="btn" id="intake-new">快速輸入主附約</button></div></div>
+      <div id="intake-summary" class="card" aria-live="polite"></div>
+      <div class="actions"><label><input type="checkbox" id="intake-pending">只看待補基本資料</label><button type="button" class="btn" data-intake-report>查看即時健檢摘要</button></div>
+      <div id="intake-list"></div>
+      <div class="card"><h3>已確認保障立即更新</h3><p>只需核對本次要討論的項目。保額、計畫與單位不直接當作給付金額。</p><div class="actions"><button type="button" class="btn" data-review-coverage="hospDaily">核對住院日額與需求</button><button type="button" class="btn" data-review-coverage="medExp">核對住院雜費與需求</button><button type="button" class="btn" data-review-coverage="cancerLump">核對癌症一次金與需求</button></div></div>
+    </section>
+    <dialog id="intake-editor" style="width:min(94vw,1000px);max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:18px;padding:18px">
+      <h2>同一張保單，主附約一起整理</h2><p class="note">共同資料只填一次，保費與表列保額逐列填。留白保留待補；不要將要保書當成已承保保單。儲存不代表已查證條款給付。更換商品、增刪附約或修改表列保額時，既有給付金額會清除並重新核對。</p>
+      <details id="intake-photo-panel"><summary>對照本次選取的照片（離開客戶後清除）</summary><div id="intake-photos" class="refbox"></div></details>
+      <fieldset id="intake-fields" style="border:0;padding:0;margin:0">
+      <div class="addform"><label>保險公司<input id="intake-company" autocomplete="off"></label><label>保單號碼（可待補）<input id="intake-number" autocomplete="off"></label><label>繳別<select id="intake-frequency"><option value="">繳別待補</option><option>年繳</option><option>半年繳</option><option>季繳</option><option>月繳</option></select></label></div>
+      <div id="intake-rows"></div><button type="button" class="btn" id="intake-add-row">再加一個附約</button></fieldset>
+      <p id="intake-status" role="status"></p><div class="actions"><button type="button" class="btn primary" id="intake-save">儲存並更新摘要</button><button type="button" class="btn" id="intake-close">取消</button></div>
+    </dialog>
 
     <section id="t-overview" class="view">
       <div id="hero" class="card hero"></div>
@@ -601,7 +619,7 @@ const LS_KEY='policy-checkup-clients-v2';
 const MODE={'月繳':12,'季繳':4,'半年繳':2,'年繳':1};
 const CATN={acc:'意外',med:'醫療',life:'壽險與儲蓄'};
 const CATV={acc:'var(--c2)',med:'var(--c1)',life:'var(--c3)'};
-const TABS=['overview','gaps','policies','timeline','share'];
+const TABS=['intake','overview','gaps','policies','timeline','share'];
 const CUR_Y=new Date().getFullYear()-1911;
 const FIELDS=[
   {
@@ -1166,7 +1184,8 @@ function renderOverview(c,R){
     $('#hero').innerHTML='<div class="hero-text"><p class="verdict">資料待確認，暫不評分</p><p class="lead">'+(c.policies.length?'已載入 '+c.policies.length+' 張保單。請補齊保障欄位並確認估算假設；留白代表未知，確定無給付才填 0。':'尚未載入保單，無法計算現有保障。請至保單頁完成辨識、核對及確認匯入。')+'</p></div>';
     const total=R.premiumKnown?nf(totalAnnual(c))+' 元':'待確認';
     $('#stats').innerHTML='<div class="stat"><span>年繳化保費</span><b>'+total+'</b></div><div class="stat"><span>占年收入</span><b>'+(R.premiumKnown&&c.assumptionsConfirmed&&R.income>0?(totalAnnual(c)/R.income*100).toFixed(1)+'%':'待確認')+'</b></div>';
-    $('#prio').innerHTML='<li>資料不足，暫不產生補強建議或需求金額。</li>';
+    const partial=window.PolicyReview?PolicyReview.build(c).recommendations.filter(r=>r.gap!==null):[];
+    $('#prio').innerHTML=partial.length?partial.map(r=>'<li><b>'+esc(r.title)+' · 差額 '+nf(r.gap)+' 元</b><p>'+esc(r.action)+'</p></li>').join(''):'<li>資料不足，暫不產生補強建議或需求金額。</li>';
     $('#finds').innerHTML='<li>未讀到的保障與保費不代表零；保單首頁的保額或計劃，也不能直接當作理賠給付。</li>';return;
   }
   const CIRC=2*Math.PI*54;
@@ -1424,10 +1443,83 @@ function updateWs(){
   termsUi?.render();
   renderAdvisorReview(CL);
   const derivedCL=window.PolicyBenefitStructure?window.PolicyBenefitStructure.applyClient(CL):CL;const details='<p class="note">已建檔 '+CL.policies.length+' 張保單。未知金額保留待確認。</p>'+benefitHTML(derivedCL);$('#benefit-overview').innerHTML=details;$('#benefit-gaps').innerHTML=details;
-  renderNeeds(CL);
+  renderNeeds(CL);renderIntake(CL);
   const R=compute(CL);
   renderOverview(CL,R); renderGaps(CL,R); renderChart(CL,R); renderEvents(CL); renderPremium(CL);
 }
+
+/* ================= field intake desk ================= */
+let intakeState=null,intakeSequence=0,intakeSuggestTimer;
+function intakeMissing(p){
+ const missing=[];if(!p.insurer)missing.push('公司');if(!p.no)missing.push('保單號碼');if(!MODE[p.freq])missing.push('繳別');
+ if(!p.riders?.length)missing.push('主附約');
+ for(const [i,r] of (p.riders||[]).entries()){const n='第 '+(i+1)+' 列';if(!r.name)missing.push(n+'商品');if(!r.amt)missing.push(n+'保額／計畫');if(r.prem==null||!Number.isFinite(Number(r.prem))||Number(r.prem)<0)missing.push(n+'保費');}
+ return missing;
+}
+function renderIntake(c){
+ const policies=c.policies,rows=policies.flatMap(p=>p.riders||[]),pending=policies.filter(p=>intakeMissing(p).length);
+ let known=0,unknown=0;const byCat={};
+ for(const p of policies)for(const r of p.riders||[]){if(MODE[p.freq]&&r.prem!=null&&Number.isFinite(Number(r.prem))&&Number(r.prem)>=0){const v=Number(r.prem)*MODE[p.freq];known+=v;byCat[r.cat]=(byCat[r.cat]||0)+v;}else unknown++;}
+ $('#intake-summary').innerHTML='<h3>客戶整理進度</h3><p>'+policies.length+' 張保單 · '+rows.length+' 個主附約 · '+pending.length+' 張待補基本資料'+((c.applications||[]).length?' · '+c.applications.length+' 份要保資料另列':'')+'</p><p><b>'+(rows.length?'已知保費年化小計 '+nf(known)+' 元':'保費待建立')+'</b>'+(unknown?'；'+unknown+' 個險種保費或繳別待補，尚非完整總保費。':rows.length?'；依已填繳別年化，非未來保費預測。':'')+'</p><p class="note">'+Object.entries(byCat).map(([k,v])=>esc(CATN[k]||'其他')+' '+nf(v)+' 元／年').join(' · ')+'</p>';
+ const review=window.PolicyReview?PolicyReview.build(c):null,knownFacts=(review?.summary||[]).filter(f=>f.total!==null);
+ if(knownFacts.length)$('#intake-summary').innerHTML+='<h3>已確認／已讀保障摘要</h3><ul>'+knownFacts.map(f=>'<li>'+esc(f.name)+'：'+nf(f.total)+' '+esc(f.unit)+' · '+esc(f.status)+(f.gap!==null?' · 差額 '+nf(f.gap)+' 元':'')+(f.missing?'（另 '+f.missing+' 張待核對）':'')+'</li>').join('')+'</ul><p class="note">差額依已確認需求與完整給付計算；其餘項目保留待核對。</p>';
+ const shown=$('#intake-pending').checked?pending:policies;
+ $('#intake-list').innerHTML=shown.length?shown.map(p=>{const missing=intakeMissing(p);return '<article class="card"><h3>'+esc(p.insurer||'公司待補')+' · '+esc(p.no||'號碼待補')+'</h3><p class="note">'+esc(p.freq||'繳別待補')+' · '+(missing.length?'待補：'+esc(missing.join('、')):'基本欄位已填；給付內容另行核對')+'</p><ul>'+p.riders.map(r=>'<li><b>'+esc(r.name||'商品待補')+'</b>'+ (r.main?'（主約）':'')+' · '+esc(r.amt||'保額／計畫待補')+' · '+(r.prem==null?'保費待補':nf(r.prem)+' 元／期')+'</li>').join('')+'</ul><div class="actions"><button type="button" class="btn" data-intake-edit="'+esc(p.id)+'">整張主附約一起核對</button><button type="button" class="btn" data-intake-detail="'+esc(p.id)+'">核對給付與完整資料</button></div></article>';}).join(''):'<p class="card">'+(policies.length?'目前沒有待補基本資料的保單。':'尚未建立保單。可先拍照，或快速輸入主附約。')+'</p>';
+}
+function intakeRow(r={}){
+ const card=document.createElement('section');card.className='card';card.dataset.intakeRow='';card._productRef=r.productRef||null;card._original=JSON.parse(JSON.stringify(r));
+ const fields=[['name','商品名稱／代碼關鍵字','text'],['code','商品代碼','text'],['amt','表列保額／計畫（保留單位）','text'],['prem','每期保費（元，可留白）','number'],['term','繳費年期','text']];
+ card.innerHTML='<div class="addform">'+fields.map(([k,n,t])=>'<label>'+n+'<input data-intake-field="'+k+'" type="'+t+'" '+(t==='number'?'min="0" inputmode="decimal"':'')+' value="'+esc(r[k]??'')+'"></label>').join('')+'<label>分類<select data-intake-field="cat">'+Object.entries(CATN).map(([k,v])=>'<option value="'+k+'"'+(k===(r.cat||'med')?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label></div><div class="actions"><label><input type="checkbox" data-intake-field="main"'+(r.main?' checked':'')+'>主約</label><button type="button" class="btn" data-intake-remove>移除此列</button></div><div class="catalog-suggestions" data-intake-suggestions></div>';
+ return card;
+}
+function openIntake(id){
+ if(!CL||RO||$('#intake-save').disabled)return;const p=id?CL.policies.find(p=>p.id===id):null;if(id&&!p)return;
+ intakeState={client:CL,id:p?.id||null,snapshot:JSON.stringify(CL.policies)};intakeSequence++;
+ $('#intake-company').value=p?.insurer||'';$('#intake-number').value=p?.no||'';$('#intake-frequency').value=p?.freq||'';
+ $('#intake-rows').replaceChildren(...(p?.riders?.length?p.riders:[{main:1}]).map(intakeRow));$('#intake-status').textContent='';
+ $('#intake-photos').replaceChildren();refUrls.forEach((url,i)=>{const im=document.createElement('img');im.src=url;im.alt='本次第 '+(i+1)+' 張保單原圖';im.style='max-width:100%;height:auto';$('#intake-photos').append(im);});$('#intake-photo-panel').hidden=!refUrls.length;
+ $('#intake-editor').showModal();$('#intake-company').focus();
+}
+$('#intake-new').addEventListener('click',()=>openIntake());
+$('#intake-pending').addEventListener('change',()=>{if(CL)renderIntake(CL);});
+$('#intake-add-row').addEventListener('click',()=>{const row=intakeRow();$('#intake-rows').append(row);row.querySelector('input').focus();});
+$('#intake-close').addEventListener('click',()=>{if(!$('#intake-save').disabled)$('#intake-editor').close();});
+$('#intake-editor').addEventListener('cancel',e=>{if($('#intake-save').disabled)e.preventDefault();});
+$('#intake-editor').addEventListener('close',()=>{intakeState=null;intakeSequence++;clearTimeout(intakeSuggestTimer);$('#intake-photos').replaceChildren();});
+$('#intake-rows').addEventListener('click',e=>{const b=e.target.closest('[data-intake-remove]');if(b)b.closest('[data-intake-row]').remove();});
+$('#intake-company').addEventListener('input',()=>{intakeSequence++;for(const row of $('#intake-rows').children){row._productRef=null;row.querySelector('[data-intake-suggestions]').replaceChildren();}});
+async function suggestIntake(input){
+ const state=intakeState,seq=++intakeSequence,row=input.closest('[data-intake-row]'),query=input.value.trim(),company=$('#intake-company').value.trim(),box=row.querySelector('[data-intake-suggestions]');box.replaceChildren();
+ if(!state||!query||!window.PolicyCatalog)return;
+ const valid=()=>seq===intakeSequence&&intakeState===state&&CL===state.client&&!RO&&input.isConnected&&input.value.trim()===query&&$('#intake-company').value.trim()===company;
+ try{const data=await PolicyCatalog.load();if(!valid())return;const status=document.createElement('p'),list=document.createElement('div');box.append(status,list);productPages(data,query,company,list,status,p=>{if(!valid())return;row.querySelector('[data-intake-field="name"]').value=p.name;row.querySelector('[data-intake-field="code"]').value=p.code||'';row._productRef={...p,confirmed:true};if(!company){$('#intake-company').value=p.company;for(const other of $('#intake-rows').children)if(other!==row)other._productRef=null;}intakeSequence++;box.replaceChildren();});}catch{if(valid())box.textContent='商品目錄暫時無法載入，可保留原名儲存。';}
+}
+$('#intake-rows').addEventListener('input',e=>{if(!e.target.matches('[data-intake-field="name"],[data-intake-field="code"]'))return;const input=e.target,row=input.closest('[data-intake-row]');row._productRef=null;clearTimeout(intakeSuggestTimer);intakeSequence++;row.querySelector('[data-intake-suggestions]').replaceChildren();if(!e.isComposing)intakeSuggestTimer=setTimeout(()=>suggestIntake(input),180);});
+$('#intake-rows').addEventListener('compositionend',e=>{if(e.target.matches('[data-intake-field="name"],[data-intake-field="code"]')){clearTimeout(intakeSuggestTimer);intakeSuggestTimer=setTimeout(()=>suggestIntake(e.target),180);}});
+$('#intake-save').addEventListener('click',async()=>{
+ const state=intakeState,button=$('#intake-save'),status=$('#intake-status');if(!state||RO||CL!==state.client||button.disabled)return;
+ if(JSON.stringify(CL.policies)!==state.snapshot){status.textContent='保單已變更，請取消後重新開啟核對。';return;}
+ const company=$('#intake-company').value.trim(),no=$('#intake-number').value.trim(),freq=$('#intake-frequency').value;
+ if(!company){status.textContent='請填保險公司。';return;}
+ const duplicate=CL.policies.find(p=>p.id!==state.id&&no&&p.no===no);if(duplicate){status.textContent='已有相同保單號碼，請取消後開啟原保單一起核對，避免重複建檔。';return;}
+ const rows=[...$('#intake-rows').children],riders=[];for(const [i,row]of rows.entries()){const value=k=>row.querySelector('[data-intake-field="'+k+'"]').value.trim();const name=value('name'),raw=value('prem'),prem=raw===''?null:Number(raw);if(!name||row.querySelector('[data-intake-field="prem"]').validity.badInput||(prem!==null&&(!Number.isFinite(prem)||prem<0))){status.textContent='第 '+(i+1)+' 列請填商品名稱與有效保費；未知保費請留白。';return;}riders.push({...row._original,name,code:value('code'),amt:value('amt'),term:value('term'),cat:value('cat'),prem,main:row.querySelector('[data-intake-field="main"]').checked?1:0,productRef:row._productRef&&row._productRef.company===company?row._productRef:null});}
+ if(!riders.length){status.textContent='至少保留一個險種。';return;}
+ if(riders.filter(r=>r.main).length>1){status.textContent='同一張保單請只勾選一個主約。';return;}
+ const c=CL,previous=c.policies,updated=c.updated,old=previous.find(p=>p.id===state.id),next=old?{...old,insurer:company,no,freq,riders}:{id:rid(),insurer:company,no,freq,riders,start:'',startY:null,pay:'',payYears:null,cov:{},steps:null,notes:[]};
+ const identity=rs=>rs.map(r=>[r.name,r.code||'',r.amt||'',r.cat,r.main?1:0,r.productRef?.id||'',r.productRef?.document||'']);
+ if(old&&(old.insurer!==company||JSON.stringify(identity(old.riders))!==JSON.stringify(identity(riders)))){next.cov={};next.covEvidence={};next.steps=null;next.termReviews=(old.termReviews||[]).map(t=>({...t,confirmed:false}));delete next.benefitDerivations;}
+ c.policies=old?previous.map(p=>p===old?next:p):previous.concat(next);button.disabled=true;$('#intake-fields').disabled=true;intakeSequence++;
+ let ok;try{ok=await Store.save(c,true);}catch{ok=false;}finally{button.disabled=false;$('#intake-fields').disabled=false;}
+ if(ok===false){c.policies=previous;c.updated=updated;status.textContent='儲存失敗，原資料未變更；輸入內容仍在，請重試。';return;}
+ if(CL!==c)return;$('#intake-editor').close();renderPolicies(c);updateWs();showTab('intake');$('#intake-summary').scrollIntoView?.({block:'start'});
+});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-intake-photo],[data-intake-edit],[data-intake-detail],[data-intake-report]');if(!b||!CL||RO)return;
+ if(b.hasAttribute('data-intake-report')){showTab('overview');return;}
+ if(b.hasAttribute('data-intake-edit')){openIntake(b.dataset.intakeEdit);return;}
+ showTab('policies');if(b.hasAttribute('data-intake-photo')){$('#ref').scrollIntoView?.({block:'start'});$(b.dataset.intakePhoto==='camera'?'#ref-camera':'#ref-file').click();return;}
+ const id=b.dataset.intakeDetail;OPEN.add(id);renderPolicies(CL);[...$('#pol-list').querySelectorAll('article[data-id]')].find(a=>a.dataset.id===id)?.scrollIntoView?.({block:'start'});
+});
 
 /* ================= home ================= */
 function renderHome(){
@@ -1459,7 +1551,7 @@ document.querySelectorAll('[data-open-guide]').forEach(button=>button.addEventLi
 function showSection(id){ ['v-lock','v-home','v-ws'].forEach(s=>{ $('#'+s).hidden=(s!==id); }); }
 let TAB='overview';
 function showTab(t){
-  if(RO&&t==='share') t='overview';
+  if(RO&&(t==='share'||t==='intake')) t='overview';
   if(!TABS.includes(t)) t='overview';
   TAB=t;
   TABS.forEach(k=>{ $('#t-'+k).hidden=(k!==t); });
@@ -1467,20 +1559,21 @@ function showTab(t){
   document.querySelector('.tabs')?.scrollIntoView?.({block:'start'});
 }
 function openClient(c,ro){
+  if($('#intake-editor').open)$('#intake-editor').close();$('#intake-pending').checked=false;
   CL=c; RO=!!ro;termsUi?.reset();$('#import-summary').hidden=true;
   showSection('v-ws');
   $('#back').hidden=RO;
   $('#nm-edit').hidden=RO; $('#nm-show').hidden=!RO;
-  $('#tab-share').hidden=RO;$('#needs-confirm').hidden=RO;for(const key of ['budget','hospital','medical','combined','cancer','age','note'])$('#need-'+key).disabled=RO;
+  $('#tab-share').hidden=RO;$('#tab-intake').hidden=RO;$('#needs-confirm').hidden=RO;for(const key of ['budget','hospital','medical','combined','cancer','age','note'])$('#need-'+key).disabled=RO;
   $('#ref').hidden=RO;$('#terms-panel').hidden=RO; $('#addbox').hidden=RO; $('#del-client').hidden=RO; $('#nt-edit').hidden=RO; $('#save-now').hidden=RO; $('#saved').hidden=RO;
   $('#nm').value=c.name||''; $('#nt').value=c.note||''; $('#saved').textContent='變更會自動儲存'; $('#nm-show').textContent=(c.name||'')+' 的保單健檢';
   $('#a-note').textContent=RO?'可以調整這些數字，看缺口如何變化。調整只在這個畫面有效，不會儲存。':'填寫健檢對象實際的收入與負擔，確認後更新需求與缺口。';
   [['income','#a-income'],['debt','#a-debt'],['years','#a-years'],['room','#a-room'],['living','#a-living']].forEach(([k,sel])=>{ $(sel).value=c.assume[k]; });
   OPEN.clear(); clearRef(); resetShare();
-  renderPolicies(c); updateWs(); showTab('overview');
+  renderPolicies(c); updateWs(); showTab(RO?'overview':'intake');
   window.scrollTo(0,0);
 }
-function goHome(){ CL=null; RO=false; showSection('v-home'); renderHome(); window.scrollTo(0,0); }
+function goHome(){ if($('#intake-editor').open)$('#intake-editor').close();clearRef();CL=null; RO=false; showSection('v-home'); renderHome(); window.scrollTo(0,0); }
 
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
 $('#back').addEventListener('click',goHome);
