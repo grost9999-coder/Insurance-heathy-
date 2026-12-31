@@ -97,3 +97,9 @@ test('severely corrupted Chinese OCR cannot manufacture policy identity, amounts
 test('readable Chinese tables with English codes and numeric columns are not mistaken for garbage',()=>{
  const text='南山人壽\n保單號碼 N123456789\n險種名稱 保額 保費\n'+Array.from({length:20},()=> '住院醫療保險附約 HS 15 5000').join('\n');assert.equal(OCR.assessText(text).usable,true);
 });
+
+test('short fragmented OCR with no policy anchors is rejected rather than treated as usable text',()=>{
+ const text='一 ,、 « O W 3 家人\nW NMA 上 -—\n和和人 大 休 me “ 5 WS (we y w 5\nLA\nss\ni.11 G %\n|-\n-\n| 5\n|對\n|\n2\n=\nP\nmEh 只出的\n| awEmann\nbeeaaaeeee字一一一';
+ assert.equal(OCR.assessText(text).usable,false);const d=OCR.parse(text);assert.equal(d.recognition.usable,false);assert.equal(d.riders.length,0);assert.deepEqual(d.cov,{});
+ for(const valid of ['國華人壽\n安家保本終身壽險\n保額100萬元', 'WHI\nNHR\nAH\n100\n200', 'Policy\nInsurance\nInsured A\nPremium 100\nCoverage 5000\nRider AH\nUSD 100\nBenefit 5000'])assert.equal(OCR.assessText(valid).usable,true);
+});

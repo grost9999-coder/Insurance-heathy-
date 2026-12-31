@@ -188,3 +188,9 @@ test('intake pending filter, readonly access and client switching keep records i
 test('intake keyword selection fills product reference without adding invented coverage',async()=>{
  const a=await app([],{catalog:true});try{a.q('#intake-new').click();fillIntake(a,{company:'國華人壽',name:'安家'});const input=a.q('[data-intake-field="name"]');input.dispatchEvent(new a.w.Event('input',{bubbles:true}));for(let i=0;i<100&&!a.q('[data-intake-suggestions] [data-product-id]');i++)await new Promise(r=>setTimeout(r,20));const candidate=a.q('[data-intake-suggestions] [data-product-id]');assert.ok(candidate);assert.match(candidate.textContent,/安家/);candidate.click();a.q('#intake-save').click();await tick();const p=a.clients()[0].policies[0];assert.match(p.riders[0].name,/安家/);assert.equal(p.riders[0].productRef.confirmed,true);assert.deepEqual(p.cov,{});}finally{a.dom.window.close();}
 });
+
+test('short garbage blocks import at high confidence and the actual local engine is visible',async()=>{
+ const text='一 ,、 « O W 3 家人\nW NMA 上 -—\n和和人 大 休 me “ 5 WS (we y w 5\nLA\nss\ni.11 G %\n|-\n-\n| 5\n|對\n|\n2\n=\nP\nmEh 只出的\n| awEmann\nbeeaaaeeee字一一一';
+ const a=await app([text]);try{await a.run(1);assert.match(a.q('#ocr-status').textContent,/辨識失敗/);assert.equal(a.q('#ocr-import').disabled,true);assert.match(a.q('#ocr-engine').textContent,/Apple Vision/);assert.equal(a.clients()[0].policies.length,0);}finally{a.dom.window.close();}
+ const web=await app([cover],{native:false});try{await web.run(1);assert.match(web.q('#ocr-engine').textContent,/Tesseract/);}finally{web.dom.window.close();}
+});

@@ -29,3 +29,9 @@ The initial full regression run found two database-fixture failures (the newly d
 A subsequent user report showed severe mixed-symbol garbage. The parser now rejects long, severely fragmented Chinese OCR independently of the engine confidence score; scattered insurer names or insurance words cannot create policy identity, riders, amounts, or benefits from that rejected text. The import button is disabled and the save handler independently refuses such a draft. Valid pages in the same batch remain reviewable. Replacing the raw transcription with readable, verified text and reparsing removes the rejection; merely editing a name or number does not.
 
 This is a conservative corruption heuristic, not a recognition-accuracy certificate, and it does not repair the underlying handwritten-photo OCR. Engine scores are explicitly labelled as not accuracy percentages. No rejected transcription is saved into a customer record.
+
+## Short garbage and engine routing follow-up
+
+A user-supplied short fragmented sample (82 non-whitespace characters, no policy anchors) passed the previous length-based corruption check and produced only missing-field warnings. A bounded short-fragment check now marks that sample unusable, suppresses extraction, and disables import even when the engine confidence is high. Short valid Chinese product names, bare codes, and meaningful English policy text are covered by regression tests. This is a failure-classification fix, not an OCR accuracy improvement.
+
+The import screen now names the engine actually selected: Apple Vision in a supported native runtime, otherwise local Tesseract. The public client still has no cloud image-model invocation. The deployed policy-vision backend and an API key alone do not connect the image model to this UI; the previous cloud quota/credit blocker remains unresolved by these edits. No external image inference or paid API test was run for this follow-up.

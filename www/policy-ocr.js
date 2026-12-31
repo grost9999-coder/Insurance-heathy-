@@ -62,6 +62,8 @@
     const lines=raw.split('\n').map(x=>x.trim()).filter(Boolean);
     const fragmented=lines.filter(x=>{const ch=(x.match(/[\u3400-\u9fff]/g)||[]).length;return ch<3&&/[A-Za-z_~^|\\]/.test(x);}).length;
     const reasons=[];
+    const englishPolicyCues=/\b(?:policy|insurance|insurer|insured|premium|benefit|coverage|rider)\b/i.test(raw);
+    if(length>=60&&lines.length>=8&&cjk/length<0.28&&latin/length>0.35&&fragmented/lines.length>0.45&&cues===0&&!englishPolicyCues)reasons.push('短段文字已破碎為字母與符號，無法可靠辨讀保單欄位');
     if(length>=120&&cjk/length<0.32&&latin/length>0.22&&symbols/length>0.14)reasons.push('大量不成句的英文字母與符號，中文表格文字無法可靠辨讀');
     if(length>=180&&lines.length>=12&&fragmented/lines.length>0.55&&cjk/length<0.42&&cues<3)reasons.push('大部分列已破碎，無法辨認保單欄位與列對應');
     return {usable:reasons.length===0,reasons};
