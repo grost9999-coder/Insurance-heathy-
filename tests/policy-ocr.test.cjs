@@ -103,3 +103,10 @@ test('short fragmented OCR with no policy anchors is rejected rather than treate
  assert.equal(OCR.assessText(text).usable,false);const d=OCR.parse(text);assert.equal(d.recognition.usable,false);assert.equal(d.riders.length,0);assert.deepEqual(d.cov,{});
  for(const valid of ['國華人壽\n安家保本終身壽險\n保額100萬元', 'WHI\nNHR\nAH\n100\n200', 'Policy\nInsurance\nInsured A\nPremium 100\nCoverage 5000\nRider AH\nUSD 100\nBenefit 5000'])assert.equal(OCR.assessText(valid).usable,true);
 });
+
+test('identity extraction never accepts age or other field headings as an insured name',()=>{
+ for(const label of ['年齡','姓名','性別','出生日期','職業','關係']){const d=OCR.parse('南山人壽\n被保險人 '+label+'\n要保人 測試甲\n保單號碼 N123456789');assert.equal(d.insured,'',label);assert.equal(d.holder,'測試甲');}
+ assert.equal(OCR.parse('被保險人 測試甲 年齡 45\n要保人 測試乙').insured,'測試甲');
+ assert.equal(OCR.parse('被保險人\n測試甲\n要保人 測試乙').insured,'測試甲');
+ assert.equal(OCR.key(' 測 試甲\u200b '),OCR.key('測試甲'));
+});

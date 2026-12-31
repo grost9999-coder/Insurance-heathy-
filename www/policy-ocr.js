@@ -2,7 +2,8 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.PolicyOCR=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
   const normalize=s=>String(s||'').normalize('NFKC').replace(/\r/g,'').replace(/[：]/g,':').replace(/(?<=[\u3400-\u9fff])[ \t]+(?=[\u3400-\u9fff])/g,'');
-  const key=s=>normalize(s).replace(/[\s-]/g,'').toUpperCase();
+  const key=s=>normalize(s).replace(/[\s\u200B-\u200D\uFEFF-]/g,'').toUpperCase();
+  const personLabel=s=>/^(?:姓名|年齡|性別|出生(?:日期|年月日)?|生日|住址|地址|職業|關係|國籍|電話|被保險人|要保人|受益人|身[分份]證(?:字號|號碼)?|保險年齡)$/.test(key(s));
   const amount=s=>{const m=String(s||'').replace(/，/g,',').replace(/\s/g,'').match(/^(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(萬|千|百)?(?:元)?$/);return m?Math.round(Number(m[1].replace(/,/g,'')+(m[2]?'.'+m[2]:''))*(m[3]==='萬'?10000:m[3]==='千'?1000:m[3]==='百'?100:1)):null;};
   // Chinese counts are quantities, never currency. Do not reinterpret policy codes.
   function countNumber(value){
@@ -80,9 +81,10 @@
     const no=noMatch?noMatch[1]:(fallback.length===1?fallback[0]:'');
     const company=(compact.match(/(?:國華|國寶|幸福|朝陽|安泰|南山|國泰|富邦|新光|凱基|中國|保誠|遠雄|台灣|全球|三商美邦|安聯|台新|元大|安達|宏泰|第一金|合庫|合作金庫|友邦|法國巴黎)人壽/)||[])[0]||'';
     const field=label=>{const re=new RegExp('(?:'+label+')\\s*:?\\s*([^\\n]{1,70})');return(t.match(re)||[])[1]||'';};
-    const person=label=>{const value=field(label+'(?:姓名)?').replace(/^姓名\s*:?\s*/, '').split(/\s|契約|民國|性別|被保險人|要保人/)[0];return /^[\u3400-\u9fff]{2,5}$/.test(value)&&!/(?:保險|要保|契約|保單)/.test(value)?value:'';};
+    const person=label=>{const value=field(label+'(?:姓名)?').replace(/^姓名\s*:?\s*/, '').split(/\s|契約|民國|性別|年齡|出生|生日|被保險人|要保人|身[分份]證|地址|住址|職業/)[0];return /^[\u3400-\u9fff]{2,5}$/.test(value)&&!personLabel(value)&&!/(?:保險|要保|契約|保單)/.test(value)?value:'';};
     const draft={type:endorsement?'endorsement':application?'application':'policy',insurer:company,no:application?'':no,name:'',prem:null,freq:/月繳|每(?:1|一|壹)個月/.test(compact)?'月繳':/季繳|每(?:3|三|參)個月/.test(compact)?'季繳':/半年繳|每(?:6|六|陸)個月/.test(compact)?'半年繳':/年繳|每(?:12|十二|拾貳)個月/.test(compact)?'年繳':'',start:'',insured:person('被保險人'),holder:person('要保人'),riders:[],cov:{},notes:[],warnings:[]};
     const assessment=assessText(t);if(!assessment.usable){draft.recognition=assessment;draft.insurer='';draft.no='';draft.insured='';draft.holder='';draft.freq='';draft.warnings.push('辨識失敗：'+assessment.reasons.join('；')+'。未擷取或推估任何保額、保費與保障；請裁切重試，或改用手動新增。');return draft;}
+    if(!draft.insured)draft.warnings.push('未可靠讀到被保險人姓名，請核對原件；要保人姓名不會自動當成被保險人。');
     if(application)draft.warnings.push('這是要保書，記載的是申請內容；收據號碼不是保單號碼，保險期間不是已承保證明。請以核發保單及後續批註核對，不列為已確認保障。');
     if(endorsement){
       draft.endorsementDate=date((t.match(/(?:本次變更自|變更生效日)[^\n]{0,40}/)||[])[0]||'');
@@ -202,5 +204,5 @@
     return out;
   }
   function quality(text){if(!assessText(text).usable)return -1000;const d=parse(text);return -d.warnings.filter(w=>/欄位順序|高於文件合計|不一致/.test(w)).length*3+(d.no?3:0)+(d.insurer?1:0)+(d.start?1:0)+(d.type==='endorsement'?3:0)+d.riders.length+d.riders.filter(r=>r.prem!==null).length*2;}
-  return {normalize,key,amount,countNumber,amountCell,identityCompatible,validDate,parse,pages,merge,quality,benefits,assessText};
+  return {normalize,key,personLabel,amount,countNumber,amountCell,identityCompatible,validDate,parse,pages,merge,quality,benefits,assessText};
 });

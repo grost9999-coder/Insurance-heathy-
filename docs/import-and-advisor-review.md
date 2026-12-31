@@ -27,3 +27,16 @@ https://law.lia-roc.org.tw/Law/Article?lawno=2&lsid=FL056877
 ## 驗證界線
 
 自動測試使用合成 OCR 文字與 mock 原生辨識，包含匯入後總覽與缺口金額、上下限、儲存失敗回復、保費不完整、明確允許待補號碼、重新開啟、全新 app session 本機還原與案例／建議不得把未知當缺保障。未以使用者的真實照片在 iPhone 重跑 OCR，亦未執行 Xcode／正式 TestFlight 上傳，因此不宣稱 App 已達完美或實機已生效。
+
+## Insured identity import correction
+
+A reported import rejection had a correctly read holder but an insured field populated with the printed heading for age. Names of holders and insured people are different roles, so holder equality cannot establish the report subject.
+
+- OCR person extraction now rejects printed headings (age, sex, name, occupation, etc.) as names and stops at adjacent identity labels.
+- Identity comparisons normalize Unicode compatibility, spacing and zero-width characters, avoiding mismatches from visually identical names.
+- The import draft shows current report subject, insured and holder together. A user can explicitly confirm from the original that the insured is the current subject; this fills only the insured draft field, not other records or another person's profile.
+- A genuine insured mismatch now gives an inline error and focuses the insured field rather than relying on a browser confirm popup that may be cancelled by an embedded browser.
+- Unknown insured remains unknown unless the user supplies or explicitly confirms a name. Holder is never automatically substituted.
+- The screenshots also show unselected main coverage; the existing independent requirement to choose the actual main contract remains.
+
+Tests use fictitious identities; no customer's name, number or screenshots are added to the repository. This fixes name parsing and import behavior, not general OCR accuracy or product-name misreads.

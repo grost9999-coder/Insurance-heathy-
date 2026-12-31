@@ -504,7 +504,7 @@ details[open]>summary{margin-bottom:12px}
           <h3>匯入前請核對（保障金額單位：元）</h3><p class="note">引擎分數不是正確率；手寫數字、保額單位與保費即使分數高仍可能誤讀，請逐列對照圖片。</p>
           <p class="note">逐份核對後匯入。相同保單號碼只補缺漏與批註，保留已編輯的資料；保額及計劃不直接當作理賠金額。</p>
           <label class="field">本次辨識文件<select id="ocr-doc"></select></label><label class="field">文件類型<select id="ocr-type"><option value="policy">保單首頁／明細</option><option value="endorsement">契約變更批註書</option><option value="application">要保書（申請資料，尚非承保證明）</option></select></label><p id="ocr-warnings" class="status" role="status"></p>
-          <div class="addform"><label>被保險人<input id="ocr-insured"></label><label>要保人<input id="ocr-holder"></label><label>契約生效日（民國）<input id="ocr-start" placeholder="104/12/01"></label></div>
+          <div class="addform"><label>被保險人<input id="ocr-insured"></label><label>要保人<input id="ocr-holder"></label><label>契約生效日（民國）<input id="ocr-start" placeholder="104/12/01"></label></div><p class="note">被保險人是本張保單保障的對象；要保人是契約申請人，兩者可能不同。健檢應核對被保險人。</p><p id="ocr-person-status" class="status" role="status"></p><button type="button" class="btn" id="ocr-use-client">已核對原件，被保險人是目前健檢對象</button>
           <div class="addform">
             <label>保險公司<input id="ocr-insurer" type="text"></label><label>保單號碼<input id="ocr-no" type="text"></label>
             <label>商品名稱<input id="ocr-name" type="text"></label><label>每期保費合計（元）<input id="ocr-prem" type="number" min="0"></label>
@@ -1886,9 +1886,15 @@ function renderOcrDraft(){
   $('#ocr-covs').innerHTML=FIELDS.map(f=>'<label class="field" style="margin-top:8px">'+esc(f.n)+'（元）<input type="number" min="0" inputmode="decimal" data-ocr-cov="'+f.k+'" data-bound="0" value="'+esc(ocrDraft.cov[f.k]?.[0]??'')+'">'+(f.range?'<span>上限（有區間才填）</span><input type="number" min="0" inputmode="decimal" data-ocr-cov="'+f.k+'" data-bound="1" value="'+esc(ocrDraft.cov[f.k]?.[1]??'')+'">':'')+'</label>').join('');
   $('#ocr-import-result').textContent='';$('#ocr-save-incomplete').checked=false;
   $('#ocr-import').disabled=ocrDraft.recognition?.usable===false;
-  $('#ocr-preview').hidden=false;
+  $('#ocr-preview').hidden=false;updateOcrPersonStatus();
   if(window.PolicyCatalog)matchOcrProducts();
 }
+function updateOcrPersonStatus(){
+ const status=$('#ocr-person-status');if(!CL)return;const insured=$('#ocr-insured').value.trim(),holder=$('#ocr-holder').value.trim();
+ status.textContent='目前健檢對象：'+CL.name+'；被保險人：'+(insured||'待核對')+'；要保人：'+(holder||'待核對')+'。'+(insured&&PolicyOCR.personLabel(insured)?'被保險人欄位讀到的是表格標題，請修正。':insured&&PolicyOCR.key(insured)!==PolicyOCR.key(CL.name)?'被保險人與健檢對象不同，請修正誤字或切換至正確對象。':'');
+}
+for(const id of ['ocr-insured','ocr-holder'])$('#'+id).addEventListener('input',e=>{e.target.removeAttribute('aria-invalid');$('#ocr-import-result').textContent='';updateOcrPersonStatus();});
+$('#ocr-use-client').addEventListener('click',()=>{if(!CL||RO||!ocrDraft||CL.id!==ocrClientId)return;$('#ocr-insured').value=CL.name;$('#ocr-insured').dispatchEvent(new Event('input',{bubbles:true}));captureOcrDraft();});
 $('#ocr-add-rider').addEventListener('click',()=>{captureOcrDraft();ocrDraft.riders.push({name:'',cat:'med',main:ocrDraft.riders.length?0:1,prem:null,amt:'',term:'',code:''});renderOcrDraft();});
 $('#ocr-doc').addEventListener('change',e=>{captureOcrDraft();ocrIndex=Number(e.target.value);renderOcrDraft();});
 $('#ocr-reparse').addEventListener('click',()=>{const fresh=PolicyOCR.parse($('#ocr-text').value);fresh.cov={...fresh.cov,...PolicyOCR.benefits($('#ocr-text').value,FIELDS)};fresh.raw=$('#ocr-text').value;fresh.notes=[...new Set([...fresh.notes,...ocrDraft.notes])];ocrDocuments[ocrIndex]=fresh;renderOcrDraft();const status=$('#ocr-status');status.className=fresh.recognition?.usable===false?'status err':'status';status.textContent=fresh.recognition?.usable===false?'辨識失敗：原文仍含大量亂碼，已禁止匯入。':'已依修改後原文重新整理，請逐欄核對再匯入。';});
@@ -1980,9 +1986,10 @@ $('#ocr-import').addEventListener('click',()=>{
   const existing=matches[0];
   if(d.start&&!PolicyOCR.validDate(d.start))return fail('契約生效日不是有效日期，請依原件填寫民國年/月/日。','ocr-start');
   if(existing&&!PolicyOCR.identityCompatible(existing,d))return fail('相同保單號碼的公司或被保險人不同，已停止合併，請先核對客戶與原件。');
-  if(existing&&existing.insurer&&d.insurer&&existing.insurer!==d.insurer)return fail('此號碼已存在於不同保險公司，請核對保單號碼與公司。');
+  if(existing&&existing.insurer&&d.insurer&&PolicyOCR.key(existing.insurer)!==PolicyOCR.key(d.insurer))return fail('此號碼已存在於不同保險公司，請核對保單號碼與公司。');
   if(d.type==='endorsement'&&!existing)return fail('批註書找不到對應保單，請先匯入保單首頁。');
-  if(d.insured&&CL.name&&d.insured!==CL.name.trim()&&!confirm('辨識的被保險人為「'+d.insured+'」，目前客戶為「'+CL.name+'」。確認要匯入此客戶？'))return fail('被保險人與目前客戶不同，已取消匯入，請核對客戶。');
+  if(d.insured&&PolicyOCR.personLabel(d.insured))return fail('被保險人欄位讀到的是「'+d.insured+'」等表格標題，請依原件修正姓名；要保人相同不代表被保險人相同。','ocr-insured');
+  if(d.insured&&CL.name&&PolicyOCR.key(d.insured)!==PolicyOCR.key(CL.name))return fail('被保險人為「'+d.insured+'」，目前健檢對象為「'+CL.name+'」。請核對被保險人欄位；若原件確為另一人，請切換至該對象。要保人相同不會自動合併。','ocr-insured');
   const p={...d,pendingNumber:!d.no,id:existing?.id||rid(),startY:d.start?Number(d.start.split('/')[0]):null,pay:'',payYears:parseInt(d.riders.find(r=>r.main)?.term,10)||null,steps:null,notes:[...d.notes,...d.warnings,'OCR 匯入；表列保額與給付條件請核對原始契約。']};
   delete p.raw;delete p.warnings;delete p.prem;
   const saved=existing?PolicyOCR.merge(existing,p):p;
