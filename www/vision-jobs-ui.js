@@ -7,10 +7,10 @@
  function asDataURL(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('讀取圖片失敗'));r.readAsDataURL(file);});}
  root.PolicyVisionJobsUI={mount({host,enabled,request,getFiles,getContext,onDraft,toDraft}){
   const panel=el('section');panel.hidden=!enabled;host.after(panel);if(!enabled)return {destroy:()=>panel.remove()};
-  panel.className='card';panel.append(el('h3','雲端圖片辨識試用（管理員）'),el('p','先用上方裁切工具移除姓名、地址、證號及保單號碼。僅送出選取的一頁；不會自動建立或覆寫客戶保單。刪除執行中的任務無法撤回已送出的辨識請求或服務用量。成功後刪除輸入圖片；其他暫存於 24 小時到期，清理作業最多再需 1 小時。'));
+  panel.className='card';panel.append(el('h3','雲端圖片辨識試用（管理員）'),el('p','先用上方裁切工具移除姓名、地址、證號及保單號碼。選用後僅將這一頁送至 Supabase 暫存，並交由 OpenAI API 辨識；不會自動建立或覆寫客戶保單。刪除執行中的任務無法撤回已送出的辨識請求或服務用量。成功後刪除輸入圖片；其他暫存於 24 小時到期，清理作業最多再需 1 小時。'));
   const picker=el('select'),refresh=button('更新可送出的圖片',()=>{picker.replaceChildren();getFiles().forEach((f,i)=>{const o=el('option','第 '+(i+1)+' 張');o.value=String(i);picker.append(o);});});
   const type=el('select');for(const [value,text]of [['unknown','文件類型待確認'],['policy','保單'],['application','要保書'],['endorsement','批註書']]){const o=el('option',text);o.value=value;type.append(o);}
-  const consent=el('input');consent.type='checkbox';const consentLabel=el('label');consentLabel.append(consent,document.createTextNode(' 我已遮蔽此頁個資，並同意將此頁交由雲端服務辨識及上述暫存。'));
+  const consent=el('input');consent.type='checkbox';const consentLabel=el('label');consentLabel.append(consent,document.createTextNode(' 我已遮蔽此頁個資，並同意將此頁送至 Supabase 暫存及 OpenAI API 辨識。'));
   const retryConsent=el('input');retryConsent.type='checkbox';const retryLabel=el('label');retryLabel.append(retryConsent,document.createTextNode(' 我了解重試可能再計一次服務用量，仍要手動重試。'));
   const status=el('p');status.setAttribute('role','status');const jobs=el('div');
   let busy=false,pending=null,disposed=false,consentedFile=null,consentedType=null;
