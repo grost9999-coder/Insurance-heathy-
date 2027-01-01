@@ -111,7 +111,7 @@ test("real bootstrap requires vault, migrates old records, separates family/cust
     );
     buttons.find((b) => b.textContent.includes("問答")).click();
     await pause();
-    assert.match(a.q("dialog[open]").textContent, /尚未啟用/);
+    assert.match(a.q("dialog[open]").textContent, /使用 Google 登入/);
     assert.equal(a.q("dialog[open] input"), null);
   } finally {
     a.dom.window.close();

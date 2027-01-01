@@ -4,16 +4,65 @@ import UIKit
 import ImageIO
 import PDFKit
 import CoreImage
+import AuthenticationServices
 
 @objc(PolicyVisionPlugin)
-public class PolicyVisionPlugin: CAPPlugin, CAPBridgedPlugin {
+public class PolicyVisionPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresentationContextProviding {
     public let identifier = "PolicyVisionPlugin"
     public let jsName = "PolicyVision"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "authenticate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "recognize", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "isSupported", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readTerms", returnType: CAPPluginReturnPromise)
     ]
+
+    private var authSession: ASWebAuthenticationSession?
+    private var authAnchor: ASPresentationAnchor?
+
+    public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        return authAnchor ?? ASPresentationAnchor()
+    }
+
+    @objc func authenticate(_ call: CAPPluginCall) {
+        guard let raw = call.getString("url"), let url = URL(string: raw),
+              url.scheme == "https", url.host == "gdazgrcbkbsfqihkleve.supabase.co",
+              url.path == "/auth/v1/authorize",
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.queryItems?.first(where: { $0.name == "provider" })?.value == "google",
+              parts.queryItems?.first(where: { $0.name == "redirect_to" })?.value == "com.hanben.policycheckup://auth/callback" else {
+            call.reject("Google 登入網址不符，請重新登入。")
+            return
+        }
+        DispatchQueue.main.async {
+            guard self.authSession == nil, let anchor = self.bridge?.viewController?.view.window else {
+                call.reject("登入視窗尚未就緒，請稍後重試。")
+                return
+            }
+            self.authAnchor = anchor
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "com.hanben.policycheckup") { callback, error in
+                DispatchQueue.main.async {
+                    self.authSession = nil
+                    self.authAnchor = nil
+                    guard error == nil, let callback = callback,
+                          callback.scheme == "com.hanben.policycheckup", callback.host == "auth",
+                          callback.path == "/callback" else {
+                        call.reject("Google 登入未完成或已取消，原保單資料不變。")
+                        return
+                    }
+                    call.resolve(["url": callback.absoluteString])
+                }
+            }
+            session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = true
+            self.authSession = session
+            if !session.start() {
+                self.authSession = nil
+                self.authAnchor = nil
+                call.reject("無法開啟系統登入視窗，請稍後重試。")
+            }
+        }
+    }
 
     @objc func isSupported(_ call: CAPPluginCall) {
         let request = VNRecognizeTextRequest()

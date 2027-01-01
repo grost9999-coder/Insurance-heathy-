@@ -2278,6 +2278,7 @@ async function boot(){
   });
   if(!platformUI&&window.PolicyPlatformUI)platformUI=PolicyPlatformUI.mount({vault:vaultController,getClients:()=>Store.clients,render:renderHome,closeClient:goHome});
   renderHome();
+  await platformUI?.resumeGoogle?.();
 }
 window.addEventListener('hashchange',()=>{ if(location.hash==='#view'&&!RO){ CL=null; showSection('v-lock'); } else if(location.hash!=='#view'&&$('#v-lock').hidden===false){ boot(); } });
 const termsUi=window.PolicyTermsUI?.create({getClient:()=>CL&&!RO?CL:null,save:c=>Store.save(c,true),updated:()=>{renderPolicies(CL);updateWs();},fields:FIELDS});

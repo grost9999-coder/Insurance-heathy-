@@ -244,6 +244,17 @@
         await showMember(content, status);
       }
       function login(content, status) {
+        if (root.PolicyPlatformConfig?.googleEnabled) content.append(btn('使用 Google 登入',()=>safe(status,async()=>{
+          const native=!!root.Capacitor?.isNativePlatform?.();
+          if(native&&!root.Capacitor?.registerPlugin)throw Error('請更新 iPhone App 後再使用 Google 登入');
+          const flow=await api.startGoogle(native);
+          if(!native){location.assign(flow.url);return;}
+          const plugin=root.Capacitor.registerPlugin('PolicyVision');
+          const result=await plugin.authenticate({url:flow.url});
+          await api.completeGoogle(result.url);await signedIn(content,status);
+        })));
+
+        if(root.PolicyPlatformConfig?.emailLoginEnabled===false){content.append(text('p','目前請使用 Google 登入；電子郵件驗證登入尚未開放。','platform-note'));return;}
         const form = document.createElement("form");
         content.append(form);
         const email = field(form, "電子郵件", "email"),
@@ -944,6 +955,13 @@
         }
       }
       return {
+        resumeGoogle: async () => {
+          if(!root.PolicyPlatformConfig?.googleEnabled||!new URLSearchParams(location.search).has('code')&&!new URLSearchParams(location.search).has('error'))return;
+          const callback=location.href;
+          history.replaceState(null,'',location.pathname+location.hash);
+          try { await ensureAPI();await api.completeGoogle(callback);await openPlatform(); }
+          catch { quota.textContent='Google 登入未完成或已逾時，請重新按「會員・問答與業務服務」登入。'; }
+        },
         visionJobs: (request) => {
           if (!api?.user) return Promise.reject(Error('請先到會員平台登入並完成信箱驗證。'));
           return api.visionJobs(request);

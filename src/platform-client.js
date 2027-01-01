@@ -1,3 +1,4 @@
+import { googleStorage, callbackCode } from "./google-auth.js";
 import { resolveRegion } from "../supabase/functions/_shared/region-geometry.mjs";
 import { toDraft } from "../supabase/functions/policy-vision/extraction.mjs";
 import { createClient } from "@supabase/supabase-js";
@@ -49,14 +50,39 @@ class Platform {
     )
       throw Error("會員平台尚未啟用");
     this.config = config;
+    this.oauthStore = config.googleEnabled ? globalThis.sessionStorage : null;
+    const oauthAuth = config.googleEnabled ? { persistSession: true, flowType: 'pkce', storage: googleStorage(this.oauthStore), storageKey: 'policy-member-auth-'+crypto.randomUUID() } : {};
     this.db = createClient(config.url, config.publishableKey, {
       auth: {
         persistSession: false,
         autoRefreshToken: true,
         detectSessionInUrl: false,
+        ...oauthAuth,
       },
     });
     this.user = null;
+  }
+  async startGoogle(native=false) {
+    if (!this.config.googleEnabled || !this.oauthStore) throw Error('Google 登入尚未啟用');
+    const redirectTo = native ? 'com.hanben.policycheckup://auth/callback' : this.config.oauthRedirectURL;
+    if (!native && redirectTo !== 'https://policy-checkup-friends-hanben.grost9999.chatgpt.site/') throw Error('登入回跳網址尚未設定');
+    this.oauthStore.setItem('policy-google-pending',JSON.stringify({redirectTo,expires:Date.now()+600000}));
+    try {
+      const data=checked(await this.db.auth.signInWithOAuth({provider:'google',options:{redirectTo,skipBrowserRedirect:true,scopes:'openid email profile',queryParams:{prompt:'select_account'}}}));
+      const url=new URL(data.url);
+      if(url.origin!==this.config.url||url.pathname!=='/auth/v1/authorize')throw Error('登入網址不符');
+      return {url:url.href,redirectTo};
+    } catch(error) { this.oauthStore.removeItem('policy-google-pending');throw error; }
+  }
+  async completeGoogle(raw) {
+    let pending;try { pending=JSON.parse(this.oauthStore?.getItem('policy-google-pending')||'null'); } catch {}
+    if(!pending||pending.expires<Date.now()){this.oauthStore?.removeItem('policy-google-pending');throw Error('登入已逾時，請重新按 Google 登入');}
+    try {
+      const code=callbackCode(raw,pending.redirectTo);
+      const data=checked(await this.db.auth.exchangeCodeForSession(code));
+      if(!data.user?.email_confirmed_at||data.user.is_anonymous)throw Error('Google 帳號尚未完成驗證');
+      this.user=data.user;return this.user;
+    } finally { this.oauthStore.removeItem('policy-google-pending');this.oauthStore.removeItem('policy-google-pkce:verifier'); }
   }
   async signIn(email, password) {
     const data = checked(
@@ -99,6 +125,8 @@ class Platform {
       checked(await this.db.auth.signOut({ scope: "local" }));
     } finally {
       this.user = null;
+      this.oauthStore?.removeItem('policy-google-pending');
+      this.oauthStore?.removeItem('policy-google-pkce:verifier');
     }
   }
   uid() {
