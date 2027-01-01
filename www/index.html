@@ -499,7 +499,7 @@ details[open]>summary{margin-bottom:12px}
         <div id="ref-box" class="refbox"></div>
         <div class="actions"><button id="ocr-go" class="btn primary" type="button">本機辨識並整理保單</button><button id="ocr-stop" class="btn" type="button" hidden>取消辨識</button><button id="ref-clear" class="btn" type="button" hidden>清除圖片</button></div>
         <div id="ocr-progress-wrap" class="ocr-progress-wrap" hidden><progress id="ocr-progress" max="100" value="0" aria-label="圖片辨識進度"></progress><span id="ocr-progress-text" class="where"></span></div>
-        <p id="ocr-engine" class="note">本機辨識可直接使用；管理員可在下方選擇雲端辨識試用，送出前需逐頁確認。</p><p id="ocr-status" class="status" role="status"></p>
+        <p id="ocr-engine" class="note">本機辨識使用 Apple／Tesseract，不會呼叫 OpenAI。管理員要測試雲端辨識，請在下方登入會員、選擇頁面並勾選同意後送出。</p><p id="ocr-status" class="status" role="status"></p>
         <div id="ocr-preview" class="pv" hidden>
           <h3>匯入前請核對（保障金額單位：元）</h3><p class="note">引擎分數不是正確率；手寫數字、保額單位與保費即使分數高仍可能誤讀，請逐列對照圖片。</p>
           <p class="note">逐份核對後匯入。相同保單號碼只補缺漏與批註，保留已編輯的資料；保額及計劃不直接當作理賠金額。</p>
@@ -1621,7 +1621,7 @@ $('#assumptions-confirm').addEventListener('click',()=>{
 $('#nt').addEventListener('input',e=>{ if(!CL||RO) return; CL.note=e.target.value; Store.save(CL); });
 $('#save-now').addEventListener('click',()=>{ if(CL&&!RO) Store.flush(CL); });
 let refUrls=[], refFiles=[], ocrDraft=null, ocrGeneration=0;
-function clearRef(){ if($('#ocr-crop')?.open)$('#ocr-crop').close();ocrGeneration++;ocrDraft=null;ocrDocuments=[];$('#ocr-preview').hidden=true; refUrls.forEach(u=>URL.revokeObjectURL(u)); refUrls=[]; refFiles=[]; const b=$('#ref-box'); if(b) b.innerHTML=''; const c=$('#ref-clear'); if(c) c.hidden=true; }
+function clearRef(){ if($('#ocr-crop')?.open)$('#ocr-crop').close();ocrGeneration++;ocrDraft=null;ocrDocuments=[];$('#ocr-preview').hidden=true; refUrls.forEach(u=>URL.revokeObjectURL(u)); refUrls=[]; refFiles=[]; window.dispatchEvent(new Event('policy-ref-change')); const b=$('#ref-box'); if(b) b.innerHTML=''; const c=$('#ref-clear'); if(c) c.hidden=true; }
 function resetOcrProgress(){ const wrap=$('#ocr-progress-wrap'), bar=$('#ocr-progress'), label=$('#ocr-progress-text'); if(bar) bar.value=0; if(label) label.textContent=''; if(wrap) wrap.hidden=true; }
 const IMAGE_LIMITS={count:12,file:20*1024*1024,total:80*1024*1024};
 function imageKey(f){return [f.name,f.size,f.lastModified].join(':');}
@@ -1631,7 +1631,7 @@ function renderRefImages(){
  refFiles.forEach((f,i)=>{const figure=document.createElement('figure');figure.className='ref-item';const im=document.createElement('img');im.src=refUrls[i];im.alt='第 '+(i+1)+' 張 '+f.name;
  const caption=document.createElement('figcaption');caption.textContent=(i+1)+'. '+f.name;im.addEventListener('error',()=>{caption.textContent+='（預覽無法顯示，可嘗試辨識；不支援時請轉成 JPEG）';},{once:true});
  const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='移除第 '+(i+1)+' 張';remove.disabled=$('#ocr-go').disabled;remove.addEventListener('click',()=>{if($('#ocr-go').disabled)return;URL.revokeObjectURL(refUrls[i]);refUrls.splice(i,1);refFiles.splice(i,1);resetOcrDrafts();resetOcrProgress();renderRefImages();$('#ocr-status').textContent='目前 '+refFiles.length+' 張圖片。';});const crop=document.createElement('button');crop.type='button';crop.className='btn';crop.textContent='裁切／轉正第 '+(i+1)+' 張';crop.disabled=$('#ocr-go').disabled;crop.addEventListener('click',()=>openOcrCrop(i));figure.append(im,caption,crop,remove);$('#ref-box').append(figure);
- });$('#ref-clear').hidden=!refFiles.length;
+ });$('#ref-clear').hidden=!refFiles.length;window.dispatchEvent(new Event('policy-ref-change'));
 }
 async function addRefImages(e){
  const selected=Array.from(e.target.files||[]);e.target.value='';
@@ -1968,7 +1968,7 @@ $('#ocr-go').addEventListener('click',async()=>{
     if(failures.length)st.textContent+=' '+failures.join('；')+'。成功頁面已保留，失敗頁面請重新選取。';
   }catch(err){if(generation===ocrGeneration){st.className='status err';st.textContent=err.message||'辨識失敗，請改用手動新增。';}}finally{btn.disabled=false;fileInput.disabled=false;cameraInput.disabled=false;$('#ref-clear').disabled=false;$('#ocr-stop').hidden=true;renderRefImages();}
 });
-if(window.PolicyVisionJobsUI)PolicyVisionJobsUI.mount({host:$('#ocr-engine'),enabled:!!(window.PolicyPlatformConfig?.enabled&&window.PolicyPlatformConfig?.visionJobsEnabled),request:request=>{if(!platformUI)throw Error('會員平台尚未啟用');return platformUI.visionJobs(request);},getFiles:()=>refFiles,getContext:()=>CL&&!RO?{id:CL.id}:null,toDraft:x=>PolicyPlatform.visionToDraft(x),onDraft:(draft,clientId)=>{if(!CL||RO||CL.id!==clientId)return;ocrClientId=clientId;ocrDocuments=[draft];ocrIndex=0;renderOcrDraft();$('#ocr-engine').textContent='本次引擎：雲端影像辨識；請逐欄核對，尚未匯入。';$('#ocr-preview').scrollIntoView?.({block:'start'});}});
+if(window.PolicyVisionJobsUI)PolicyVisionJobsUI.mount({host:$('#ocr-engine'),enabled:!!(window.PolicyPlatformConfig?.enabled&&window.PolicyPlatformConfig?.visionJobsEnabled),onLogin:()=>platformUI?.openMember(),isMember:()=>!!platformUI?.isMember(),request:request=>{if(!platformUI)throw Error('會員平台尚未啟用');return platformUI.visionJobs(request);},getFiles:()=>refFiles,getContext:()=>CL&&!RO?{id:CL.id}:null,toDraft:x=>PolicyPlatform.visionToDraft(x),onDraft:(draft,clientId)=>{if(!CL||RO||CL.id!==clientId)return;ocrClientId=clientId;ocrDocuments=[draft];ocrIndex=0;renderOcrDraft();$('#ocr-engine').textContent='本次引擎：雲端影像辨識；請逐欄核對，尚未匯入。';$('#ocr-preview').scrollIntoView?.({block:'start'});}});
 $('#ocr-name').addEventListener('input',e=>{const main=document.querySelector('[data-ocr-rider-main]:checked');const row=main&&main.closest('.ocr-rider-row');if(row)row.querySelector('[data-ocr-rider-name]').value=e.target.value;});
 document.addEventListener('change',e=>{if(e.target.matches('[data-ocr-rider-main]')){const row=e.target.closest('.ocr-rider-row');if(row)$('#ocr-name').value=row.querySelector('[data-ocr-rider-name]').value;}});
 $('#ocr-cancel').addEventListener('click',()=>{$('#ocr-preview').hidden=true;ocrDraft=null;ocrDocuments=[];});

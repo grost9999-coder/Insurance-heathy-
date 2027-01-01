@@ -5,10 +5,12 @@
  function el(tag,text){const e=document.createElement(tag);if(text)e.textContent=text;return e;}
  function button(text,fn){const b=el('button',text);b.type='button';b.className='btn';b.addEventListener('click',fn);return b;}
  function asDataURL(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('讀取圖片失敗'));r.readAsDataURL(file);});}
- root.PolicyVisionJobsUI={mount({host,enabled,request,getFiles,getContext,onDraft,toDraft}){
+ root.PolicyVisionJobsUI={mount({host,enabled,request,getFiles,getContext,onDraft,toDraft,onLogin,isMember}){
   const panel=el('section');panel.hidden=!enabled;host.after(panel);if(!enabled)return {destroy:()=>panel.remove()};
   panel.className='card';panel.append(el('h3','雲端圖片辨識試用（管理員）'),el('p','先用上方裁切工具移除姓名、地址、證號及保單號碼。選用後僅將這一頁送至 Supabase 暫存，並交由 OpenAI API 辨識；不會自動建立或覆寫客戶保單。刪除執行中的任務無法撤回已送出的辨識請求或服務用量。成功後刪除輸入圖片；其他暫存於 24 小時到期，清理作業最多再需 1 小時。'));
-  const picker=el('select'),refresh=button('更新可送出的圖片',()=>{picker.replaceChildren();getFiles().forEach((f,i)=>{const o=el('option','第 '+(i+1)+' 張');o.value=String(i);picker.append(o);});});
+  const picker=el('select');picker.setAttribute('aria-label','選擇要雲端辨識的頁面');
+  const refresh=button('更新可送出的圖片',()=>syncFiles());
+  function syncFiles(){const previous=picker.value;picker.replaceChildren();getFiles().forEach((f,i)=>{const o=el('option','第 '+(i+1)+' 張 · '+f.name);o.value=String(i);picker.append(o);});if([...picker.options].some(o=>o.value===previous))picker.value=previous;if(consentedFile!==getFiles()[Number(picker.value)]){consent.checked=false;consentedFile=null;}}
   const type=el('select');for(const [value,text]of [['unknown','文件類型待確認'],['policy','保單'],['application','要保書'],['endorsement','批註書']]){const o=el('option',text);o.value=value;type.append(o);}
   const consent=el('input');consent.type='checkbox';const consentLabel=el('label');consentLabel.append(consent,document.createTextNode(' 我已遮蔽此頁個資，並同意將此頁送至 Supabase 暫存及 OpenAI API 辨識。'));
   const retryConsent=el('input');retryConsent.type='checkbox';const retryLabel=el('label');retryLabel.append(retryConsent,document.createTextNode(' 我了解重試可能再計一次服務用量，仍要手動重試。'));
@@ -36,6 +38,7 @@
   }}
   async function load(){const out=await request({action:'list'});if(!disposed){render(out.jobs||[]);status.textContent='已更新任務；關閉畫面不會取消已排入的任務。';}}
   const send=button('送出這一頁',()=>safe(async()=>{
+   if(isMember&&!isMember())throw Error('請先按「登入／查看雲端會員」完成 Google 登入，再送出圖片。');
    if(type.value==='unknown')throw Error('請先對照原件選擇保單、要保書或批註書。');
    if(!consent.checked||consentedFile!==getFiles()[Number(picker.value)]||consentedType!==type.value)throw Error('請先確認遮蔽個資並勾選本頁同意；更換圖片後須重新確認。');
    const file=getFiles()[Number(picker.value)];if(!file)throw Error('請選擇圖片。');
@@ -44,7 +47,10 @@
    status.textContent="正在準備圖片…";const image=await (root.PolicyDocumentImages?root.PolicyDocumentImages.cloud(file):asDataURL(file));const out=await request({action:'submit',requestKey:pending.key,image,documentContext:pending.context,consent:true,redacted:true,retentionConsent:true});
    consent.checked=false;pending=null;status.textContent='已受理 '+out.id.slice(0,8)+'；請更新任務查看狀態。';await load();
   }));
+  send.classList.add('primary');
+  if(onLogin)panel.append(button('登入／查看雲端會員',()=>safe(async()=>{await onLogin();})));
   panel.append(refresh,picker,type,consentLabel,send,button('更新／恢復我的任務',()=>safe(load)),retryLabel,status,jobs);
-  return {destroy(){disposed=true;pending=null;panel.remove()}};
+  const changed=()=>syncFiles();root.addEventListener('policy-ref-change',changed);syncFiles();
+  return {destroy(){disposed=true;pending=null;root.removeEventListener('policy-ref-change',changed);panel.remove()}};
  }};
 })(globalThis);

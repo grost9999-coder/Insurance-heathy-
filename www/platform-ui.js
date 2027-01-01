@@ -955,6 +955,8 @@
         }
       }
       return {
+        openMember: openPlatform,
+        isMember: () => !!api?.user,
         resumeGoogle: async () => {
           if(!root.PolicyPlatformConfig?.googleEnabled||!new URLSearchParams(location.search).has('code')&&!new URLSearchParams(location.search).has('error'))return;
           const callback=location.href;
