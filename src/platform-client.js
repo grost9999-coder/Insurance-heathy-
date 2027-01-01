@@ -58,6 +58,44 @@ class Platform {
     });
     this.user = null;
   }
+  async googleLogin(open, active = () => true) {
+    if (this.pendingGoogle || this.user) throw Error("已有登入中的帳號");
+    this.pendingGoogle = true;
+    const redirectTo = "com.hanben.policycheckup://auth/callback";
+    try {
+      const handoff = createClient(this.config.url, this.config.publishableKey, {
+        auth: {
+          flowType: "pkce", persistSession: false, detectSessionInUrl: false,
+          autoRefreshToken: false, storageKey: "policy-google-handoff",
+        },
+      });
+      const { url } = checked(await handoff.auth.signInWithOAuth({
+        provider: "google", options: { redirectTo, skipBrowserRedirect: true },
+      }));
+      if (new URL(url).searchParams.get("code_challenge_method") !== "s256")
+        throw Error("裝置不支援安全登入");
+      if (!active()) throw Error("登入已取消");
+      const result = new URL((await open({ url })).url);
+      const code = result.searchParams.get("code");
+      if (result.href.split("?")[0] !== redirectTo || result.hash ||
+          result.searchParams.has("error") || !code ||
+          result.searchParams.getAll("code").length !== 1 || !active())
+        throw Error("Google 登入未完成，請重試");
+      const { session } = checked(await handoff.auth.exchangeCodeForSession(code));
+      if (!session?.user?.email_confirmed_at || !active() || this.user)
+        throw Error("請使用已驗證的 Google 帳號重新登入");
+      const { access_token, refresh_token } = session;
+      const data = checked(await this.db.auth.setSession({ access_token, refresh_token }));
+      if (!active() || data.user?.id !== session.user.id) {
+        await this.signOut();
+        throw Error("登入已取消");
+      }
+      this.user = data.user;
+      return this.user;
+    } finally {
+      this.pendingGoogle = false;
+    }
+  }
   async signIn(email, password) {
     const data = checked(
       await this.db.auth.signInWithPassword({ email, password }),

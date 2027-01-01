@@ -373,3 +373,25 @@ test('old encrypted records require their original password once and are retaine
   assert.equal(a.w.localStorage.getItem('policy-private-vault-v1'),original);
  }finally{a.dom.window.close();}
 });
+test("iOS Google pilot shows one login method and does not upload on cancellation", async () => {
+  const a=await app();
+  try {
+    await unlock(a);
+    let opened=false;
+    a.w.Capacitor={getPlatform:()=>'ios',isPluginAvailable:()=>true,
+      registerPlugin:()=>({login:async()=>{opened=true;throw Error('已取消登入')}})};
+    a.w.eval(fs.readFileSync('www/platform-config.js','utf8'));
+    a.w.PolicyPlatform.Platform=class {
+      async googleLogin(open){await open({url:'test'})}
+    };
+    [...a.q('.platform-toolbar').querySelectorAll('button')].find(b=>b.textContent.includes('問答')).click();
+    await pause();
+    const modal=a.q('dialog[open]');
+    assert.equal(modal.querySelector('input'),null);
+    [...modal.querySelectorAll('button')].find(b=>b.textContent.includes('Google')).click();
+    await pause();
+    assert.ok(opened);
+    assert.match(modal.textContent,/已取消登入/);
+    assert.equal(a.w.PolicyPlatformConfig.visionJobsEnabled,false);
+  } finally {a.dom.window.close()}
+});

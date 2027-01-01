@@ -244,6 +244,23 @@
         await showMember(content, status);
       }
       function login(content, status) {
+        if (root.PolicyPlatformConfig?.googlePilot) {
+          const current = api, ownerDialog = dialog;
+          const active = () => api === current && dialog === ownerDialog && ownerDialog.open;
+          const google = btn("使用 Google 登入", () => safe(status, async () => {
+            if (!root.Capacitor?.isPluginAvailable?.("PolicyGoogleAuth"))
+              throw Error("請更新 App 後再使用 Google 登入");
+            const bridge = root.Capacitor.registerPlugin("PolicyGoogleAuth");
+            await current.googleLogin(options => bridge.login(options), active);
+            if (active()) {
+              status.textContent = "";
+              await signedIn(content, status);
+            }
+          }));
+          google.classList.add("primary");
+          content.append(google, text("p", "登入只在本次開啟期間有效。保單不會自動上傳。雲端圖片辨識尚未開放，仍可使用本機辨識。", "platform-note"));
+          return;
+        }
         const form = document.createElement("form");
         content.append(form);
         const email = field(form, "電子郵件", "email"),
@@ -330,6 +347,15 @@
             "platform-badge",
           ),
         );
+        if (root.PolicyPlatformConfig?.googlePilot) {
+          const member = api;
+          content.append(btn("檢查雲端辨識連線（不送出圖片）", () => safe(status, async () => {
+            const result = await member.visionJobs({ action: "list" });
+            if (!Array.isArray(result?.jobs)) throw Error("任務清單格式不符");
+            status.textContent = "會員驗證與任務查詢成功。目前有 " + result.jobs.length +
+              " 筆任務。雲端送件尚未開放，請使用本機辨識。";
+          })));
+        }
         const nav = document.createElement("nav");
         nav.className = "platform-tabs";
         nav.setAttribute("aria-label", "平台功能");
