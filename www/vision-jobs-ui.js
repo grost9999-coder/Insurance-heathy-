@@ -41,7 +41,7 @@
    const file=getFiles()[Number(picker.value)];if(!file)throw Error('請選擇圖片。');
    // Retain the same request UUID after a network error so a repeat click cannot duplicate a job.
    if(!pending||pending.file!==file||pending.context!==type.value)pending={file,context:type.value,key:crypto.randomUUID()};
-   const image=await asDataURL(file);const out=await request({action:'submit',requestKey:pending.key,image,documentContext:pending.context,consent:true,redacted:true,retentionConsent:true});
+   status.textContent="正在準備圖片…";const image=await (root.PolicyDocumentImages?root.PolicyDocumentImages.cloud(file):asDataURL(file));const out=await request({action:'submit',requestKey:pending.key,image,documentContext:pending.context,consent:true,redacted:true,retentionConsent:true});
    consent.checked=false;pending=null;status.textContent='已受理 '+out.id.slice(0,8)+'；請更新任務查看狀態。';await load();
   }));
   panel.append(refresh,picker,type,consentLabel,send,button('更新／恢復我的任務',()=>safe(load)),retryLabel,status,jobs);

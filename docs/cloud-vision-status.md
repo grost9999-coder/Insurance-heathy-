@@ -45,3 +45,9 @@ Google sign-in completed on the hosted site and the owner has a verified member 
 The cloud panel is enabled for an administrator trial. The jobs endpoint now enforces `is_platform_staff` using the caller's verified JWT and fails closed on errors; changing a client flag cannot grant trial access. Existing per-page consent, temporary retention, queue/concurrency bounds and daily usage caps remain in force. This is not a public paid launch. General users retain local OCR and manual editing.
 
 The end-to-end real-member image upload, worker completion, reviewed import, native callback and HTTP concurrency gates still need verification. Funded provider tests above do not establish 100% accuracy. No new real-photo request is claimed in this release.
+
+## PDF intake and image sizing fix, 2027-01-01
+
+The policy picker previously advertised PDF but accepted only image MIME types. PDF is now accepted, rendered locally into ordered JPEG pages (up to the remaining 12-page intake capacity), and then enters the same crop/OCR/review flow. Password-protected, corrupted, oversized and over-page-limit documents return actionable errors. CMaps and standard fonts are bundled with PDF.js. Browser QA imported a synthetic two-page PDF and displayed both pages. This is not verification of the owner's failed document or an iPhone device test.
+
+Cloud uploads now decode and re-encode an image into bounded dimensions and a payload below the server size limit before submitting. Non-decodable formats fail explicitly. The main OCR button is labelled local recognition; cloud processing remains a separate consented administrator trial. No new recognition-accuracy or successful real-customer cloud-job claim is made.
