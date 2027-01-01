@@ -22,3 +22,16 @@ test('backend cannot use arbitrary remote image URLs, client-chosen model or unc
  const s=fs.readFileSync('supabase/functions/policy-vision/index.ts','utf8');
  assert.match(s,/body\.consent!==true\|\|body\.redacted!==true/);assert.match(s,/getUser\(bearer/);assert.match(s,/reserve_policy_vision/);assert.match(s,/store:false/);assert.match(s,/AbortSignal\.timeout\(55000\)/);assert.doesNotMatch(s,/body\.model|console\.log/);
 });
+test('premium source disagreement and explicit uncertainty never become a confirmed premium',async()=>{
+ const {toDraft}=await mod();const d=toDraft(doc([row({premium:995,premiumRaw:'975元'}),row({premium:1200,premiumRaw:'1,200元'}),row({premium:818,premiumRaw:'8?8',uncertain:['保費第二位不清楚']})]));
+ assert.deepEqual(d.riders.map(r=>r.prem),[null,1200,null]);assert.match(d.warnings.join(' '),/保費原文與數值/);
+});
+test('partial names and unknown plan units are retained for review, never completed from catalog assumptions',async()=>{
+ const {toDraft}=await mod();const d=toDraft(doc([row({name:'手寫商品片段',nameStatus:'partial',amount:{value:10,unit:'unknown',raw:'QA-10'}})]));
+ assert.equal(d.riders[0].name,'手寫商品片段');assert.equal(d.riders[0].amt,'QA-10');assert.match(d.warnings.join(' '),/名稱未完整|單位不明/);assert.deepEqual(d.cov,{});
+});
+
+test('unread plan code remains visible while the cloud draft always requires human review',async()=>{
+ const {toDraft}=await mod();const d=toDraft(doc([row({amount:{value:null,unit:'unknown',raw:'QA-10'},premiumRaw:'?20'})]));
+ assert.equal(d.riders[0].amt,'QA-10');assert.equal(d.riders[0].sourcePremium,'?20');assert.equal(d.cloudReviewRequired,true);assert.equal(d.cloudReviewed,false);
+});

@@ -29,3 +29,13 @@ After usable API credit is confirmed: repeat the approved redacted real-photo te
 ## 2027-01-01 staged queue update
 
 The `policy-vision-jobs` and `policy-vision-worker` functions, private durable queue, Vault worker authentication, minute scheduler and hourly expiry cleanup have been deployed. Queue remains disabled; there are no submitted customer jobs. The gated web panel now supports per-page consent, stable request UUID after network errors, status recovery, explicit retry and draft review. It is not enabled for users and no new paid inference has run. See `docs/vision-jobs.md` for constraints and remaining accuracy/member/HTTP-load release gates.
+
+## Funded real-photo QA, 2027-01-01
+
+After the owner funded the existing API organization, one approved redacted-table request returned HTTP 200 (15.47 seconds end to end; provider 8.648 seconds). It produced five populated rows without the previous raw OCR garbage. This demonstrates service availability, not full accuracy. Product-name completion and handwritten premiums were incomplete; plan-code units were uncertain.
+
+A second bounded real-photo request after the provenance/instruction update also returned HTTP 200 (41.05 seconds end to end; provider 34.734 seconds). It preserved a partial handwritten product name, uncertain premium characters and an unknown-unit plan code instead of completing them from product knowledge. A handwritten premium candidate remains unverified against the photo. Neither request establishes a success rate, a 60-second SLA, multi-user capacity or claim benefit correctness. The test grants were each revoked. No test image, customer identifier or extracted financial row has been committed.
+
+Cloud drafts now preserve premium-cell raw text, reject a premium/raw mismatch, flag partial names and unknown units, and require explicit original-image review before import. These checks detect inconsistencies; matching raw and numeric outputs can still both misread the same pixel. No automatic correctness claim is made.
+
+The app-member account for the owner has not yet been created. Public Auth settings show email sign-in enabled but Google disabled; the previously observed SMTP/template and localhost redirect setup remains a release blocker. Member platform and cloud UI flags remain off. API funding does not fix membership configuration. The next owner action is to supply/configure the public Google OAuth client ID and securely configure its server-side secret, or configure a functioning email verification service; never commit the client secret or ask for it in chat.

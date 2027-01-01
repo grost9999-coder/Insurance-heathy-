@@ -23,7 +23,7 @@ Deno.serve(async(req:Request)=>{
   else if(!quota.data)error='daily_limit';
   else{
    const started=Date.now();
-   const upstream=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},signal:AbortSignal.timeout(55000),body:JSON.stringify({model:'gpt-6.1-terra',store:false,reasoning:{effort:'low'},max_output_tokens:4500,input:[{role:'user',content:[{type:'input_text',text:instruction+' 使用者確認文件類型：'+job.payload.documentContext},{type:'input_image',image_url:job.payload.image,detail:'high'}]}],text:{format:{type:'json_schema',name:'policy_table',strict:true,schema}}})});
+   const upstream=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},signal:AbortSignal.timeout(55000),body:JSON.stringify({model:'gpt-6.1-terra',store:false,reasoning:{effort:'medium'},max_output_tokens:6500,input:[{role:'user',content:[{type:'input_text',text:instruction+' 使用者確認文件類型：'+job.payload.documentContext},{type:'input_image',image_url:job.payload.image,detail:'high'}]}],text:{format:{type:'json_schema',name:'policy_table',strict:true,schema}}})});
    const out=await upstream.json();
    if(!upstream.ok)error=classifyFailure(upstream.status,out.error?.code);
    else if(out.status!=='completed')error='incomplete_extraction';

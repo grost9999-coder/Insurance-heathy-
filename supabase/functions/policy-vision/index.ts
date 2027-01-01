@@ -31,7 +31,7 @@ Deno.serve(async(req:Request)=>{
  if(!allowed)return reply(429,{error:'daily_limit_or_expired_grant'});
  const started=Date.now();
  try{
-  const upstream=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},signal:AbortSignal.timeout(55000),body:JSON.stringify({model:'gpt-6.1-terra',store:false,reasoning:{effort:'low'},max_output_tokens:4500,input:[{role:'user',content:[{type:'input_text',text:instruction+(body.documentContext==='application'?' 此裁圖由使用者確認來自要保書，documentType 為 application。':'')},{type:'input_image',image_url:img,detail:'high'}]}],text:{format:{type:'json_schema',name:'policy_table',strict:true,schema}}})});
+  const upstream=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},signal:AbortSignal.timeout(55000),body:JSON.stringify({model:'gpt-6.1-terra',store:false,reasoning:{effort:'medium'},max_output_tokens:6500,input:[{role:'user',content:[{type:'input_text',text:instruction+(body.documentContext==='application'?' 此裁圖由使用者確認來自要保書，documentType 為 application。':'')},{type:'input_image',image_url:img,detail:'high'}]}],text:{format:{type:'json_schema',name:'policy_table',strict:true,schema}}})});
   const out=await upstream.json();
   if(!upstream.ok){const code=String(out.error?.code||'upstream_error');return reply(upstream.status===429?429:502,{error:code,upstreamStatus:upstream.status,message:code==='credit_balance_exhausted'?'辨識服務的 API 額度已耗盡，請由平台管理員檢查帳務；尚未產生辨識結果。':'影像辨識服務暫時無法完成，原資料未變更。'});}
   if(out.status!=='completed')return reply(502,{error:'incomplete_extraction'});
