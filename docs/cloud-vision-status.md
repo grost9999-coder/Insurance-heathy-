@@ -38,4 +38,10 @@ A second bounded real-photo request after the provenance/instruction update also
 
 Cloud drafts now preserve premium-cell raw text, reject a premium/raw mismatch, flag partial names and unknown units, and require explicit original-image review before import. These checks detect inconsistencies; matching raw and numeric outputs can still both misread the same pixel. No automatic correctness claim is made.
 
-The app-member account for the owner has not yet been created. Public Auth settings show email sign-in enabled but Google disabled; the previously observed SMTP/template and localhost redirect setup remains a release blocker. Member platform and cloud UI flags remain off. API funding does not fix membership configuration. The next owner action is to supply/configure the public Google OAuth client ID and securely configure its server-side secret, or configure a functioning email verification service; never commit the client secret or ask for it in chat.
+## Verified Google membership and administrator trial, 2027-01-01
+
+Google sign-in completed on the hosted site and the owner has a verified member account. Supabase Site URL and exact web/native redirect allowlists are configured. No client secret is in source. Native iOS callback code is committed but has not yet been compiled or verified on a physical device.
+
+The cloud panel is enabled for an administrator trial. The jobs endpoint now enforces `is_platform_staff` using the caller's verified JWT and fails closed on errors; changing a client flag cannot grant trial access. Existing per-page consent, temporary retention, queue/concurrency bounds and daily usage caps remain in force. This is not a public paid launch. General users retain local OCR and manual editing.
+
+The end-to-end real-member image upload, worker completion, reviewed import, native callback and HTTP concurrency gates still need verification. Funded provider tests above do not establish 100% accuracy. No new real-photo request is claimed in this release.

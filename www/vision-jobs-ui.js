@@ -1,13 +1,13 @@
 /* Cloud UI is staged behind an explicit deployment flag. No automatic upload. */
 (function(root){
  const labels={queued:'排隊中',running:'辨識中',succeeded:'完成，待核對',failed:'未完成',needs_review:'處理中斷，請核對',cancelled:'已取消',expired:'已到期'};
- const errors={vision_queue_disabled:'雲端辨識尚未開放。',member_queue_full:'暫存頁面已達上限，請先核對或刪除舊任務。',platform_queue_full:'目前排隊已滿，請稍後再送出。',billing_unavailable:'服務辨識額度不足，請等待管理員處理。',rate_limited:'辨識服務暫時限流，可稍後手動重試。',provider_unavailable:'辨識服務暫時無法使用。',vision_timeout:'辨識逾時，可能已產生服務費用，請核對後再決定是否重試。',worker_interrupted:'處理中斷，可能已產生服務費用，請核對後再決定是否重試。',daily_limit:'今日辨識次數已達上限。',idempotency_conflict:'這次送出與先前圖片不同，請重新選取。'};
+ const errors={vision_trial_staff_only:'雲端辨識目前僅開放管理員測試；本機整理仍可使用。',vision_queue_disabled:'雲端辨識尚未開放。',member_queue_full:'暫存頁面已達上限，請先核對或刪除舊任務。',platform_queue_full:'目前排隊已滿，請稍後再送出。',billing_unavailable:'服務辨識額度不足，請等待管理員處理。',rate_limited:'辨識服務暫時限流，可稍後手動重試。',provider_unavailable:'辨識服務暫時無法使用。',vision_timeout:'辨識逾時，可能已產生服務費用，請核對後再決定是否重試。',worker_interrupted:'處理中斷，可能已產生服務費用，請核對後再決定是否重試。',daily_limit:'今日辨識次數已達上限。',idempotency_conflict:'這次送出與先前圖片不同，請重新選取。'};
  function el(tag,text){const e=document.createElement(tag);if(text)e.textContent=text;return e;}
  function button(text,fn){const b=el('button',text);b.type='button';b.className='btn';b.addEventListener('click',fn);return b;}
  function asDataURL(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('讀取圖片失敗'));r.readAsDataURL(file);});}
  root.PolicyVisionJobsUI={mount({host,enabled,request,getFiles,getContext,onDraft,toDraft}){
   const panel=el('section');panel.hidden=!enabled;host.after(panel);if(!enabled)return {destroy:()=>panel.remove()};
-  panel.className='card';panel.append(el('h3','雲端圖片辨識（逐頁核對）'),el('p','先用上方裁切工具移除姓名、地址、證號及保單號碼。僅送出選取的一頁；不會自動建立或覆寫客戶保單。刪除執行中的任務無法撤回已送出的辨識請求或服務用量。成功後刪除輸入圖片；其他暫存於 24 小時到期，清理作業最多再需 1 小時。'));
+  panel.className='card';panel.append(el('h3','雲端圖片辨識試用（管理員）'),el('p','先用上方裁切工具移除姓名、地址、證號及保單號碼。僅送出選取的一頁；不會自動建立或覆寫客戶保單。刪除執行中的任務無法撤回已送出的辨識請求或服務用量。成功後刪除輸入圖片；其他暫存於 24 小時到期，清理作業最多再需 1 小時。'));
   const picker=el('select'),refresh=button('更新可送出的圖片',()=>{picker.replaceChildren();getFiles().forEach((f,i)=>{const o=el('option','第 '+(i+1)+' 張');o.value=String(i);picker.append(o);});});
   const type=el('select');for(const [value,text]of [['unknown','文件類型待確認'],['policy','保單'],['application','要保書'],['endorsement','批註書']]){const o=el('option',text);o.value=value;type.append(o);}
   const consent=el('input');consent.type='checkbox';const consentLabel=el('label');consentLabel.append(consent,document.createTextNode(' 我已遮蔽此頁個資，並同意將此頁交由雲端服務辨識及上述暫存。'));

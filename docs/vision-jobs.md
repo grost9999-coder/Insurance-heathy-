@@ -10,16 +10,15 @@ Success deletes the input immediately. Other input and result data expire after 
 
 A dedicated random scheduler token is stored in Vault; its hash is server-only. No service-role API key is placed in cron SQL or the browser. pg_net is only the wake-up mechanism; the durable job table is authoritative. Cron calls one worker per minute, each processes one page. This is a conservative starting cadence, NOT a 100-user or 60-second SLA. Increasing it requires measured provider rate limits and paid quota decisions.
 
-## Release gates and limitations
+## Administrator trial and remaining release gates
 
-- Queue defaults **disabled**. Installing the scheduler never enables inference.
-- Existing member platform stays disabled until email delivery and operator setup are verified.
-- Existing browser/native OCR stays local; the cloud upload/recovery panel and reviewed-draft adapter are connected in source but remain hidden behind both `enabled` and `visionJobsEnabled` flags. They require verified member login, per-page consent and an explicit file type. No deployment flag has been turned on.
-- Prior real-photo provider test returned `credit_balance_exhausted`. No funded request has been run in this change, and no accuracy improvement is claimed.
-- Existing synchronous `policy-vision` remains for isolated QA; production must use queued jobs, and retire the synchronous route before enabling paid release. Both share the existing atomic daily attempt cap (3 per user / 30 platform-wide).
-- No iOS build or App Store release is part of this backend change.
-
-Next, establish usable provider credit and verified membership, verify the gated redacted-image upload/job recovery/import on a real member session, measure the approved redacted photo against a manually reviewed reference, and then run 10/50/100 real concurrent HTTP clients with latency/queue age/error/cost metrics. Do not infer performance from synthetic SQL admission tests.
+- Google membership has been verified on the hosted site. Exact web/native redirect allowlists are configured.
+- The cloud panel is enabled for a restricted administrator trial. The jobs Edge boundary checks the caller's server-side staff membership for every action and fails closed. This does not widen ordinary member access.
+- Queue operations retain the bounds and consent described above. Real-member image upload, worker completion and reviewed import still require end-to-end verification before public release.
+- Two funded redacted-photo provider tests succeeded (see cloud-vision-status.md). Handwriting remains uncertain; no success-rate or latency SLA is established.
+- The synchronous QA route is not used by this panel. Retire it before public paid release.
+- Run 10/50/100 real concurrent HTTP clients with queue age, latency, errors and cost metrics before increasing capacity. Synthetic SQL tests do not establish HTTP/provider capacity.
+- Native iOS callback source is ready for Codemagic, but no new IPA or physical-device verification is claimed.
 
 ## API
 

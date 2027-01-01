@@ -1,5 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.121.0';
 import {validateRequest,readLimitedJSON} from './contract.mjs';
+import {trialAccess} from './trial-access.mjs';
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
 const reply=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store'}});
 Deno.serve(async(req:Request)=>{
@@ -11,6 +12,9 @@ Deno.serve(async(req:Request)=>{
  const auth=await db.auth.getUser(bearer);
  if(auth.error||auth.data.user?.is_anonymous||!auth.data.user?.email_confirmed_at)return reply(401,{error:'verified_login_required'});
  const uid=auth.data.user.id;
+ // Trial release: never trust the client flag or a caller-supplied role.
+ const member=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{global:{headers:{Authorization:'Bearer '+bearer}},auth:{persistSession:false,autoRefreshToken:false}});
+ if(!await trialAccess(member))return reply(403,{error:'vision_trial_staff_only'});
  let body;
  try{
   body=validateRequest(await readLimitedJSON(req));
